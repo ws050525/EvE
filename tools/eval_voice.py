@@ -21,6 +21,7 @@ TEXTS = {
     "zh": ".tmp/evaltext/zh.txt",
     "en": ".tmp/evaltext/en.txt",
     "mix": ".tmp/evaltext/mix.txt",
+    "ja": ".tmp/evaltext/ja.txt",
 }
 
 
@@ -40,12 +41,18 @@ def main(argv: list[str] | None = None) -> int:
         default="自从认识了老师，爱丽丝的内部就自动编写了一段程序。",
     )
     parser.add_argument("--out", default=".tmp/preview")
+    parser.add_argument("--vits", default="", help="指定 SoVITS 权重（留空取最新）")
+    parser.add_argument("--gpt", default="", help="指定 GPT 权重（留空取最新）")
     args = parser.parse_args(argv)
 
     exp_dir = REPO / "logs" / args.exp
     # 优先用导出的推理权重（含 config），训练断点（logs_s2_v2/G_*.pth）不能被推理直接加载
-    vits = newest(REPO / "SoVITS_weights_v2", "*.pth") or newest(exp_dir / "logs_s2_v2", "G_*.pth")
-    gpt = newest(REPO / "GPT_weights_v2", "*.ckpt") or newest(exp_dir / "logs_s1_v2", "*.ckpt")
+    vits = Path(args.vits) if args.vits else (
+        newest(REPO / "SoVITS_weights_v2", "*.pth") or newest(exp_dir / "logs_s2_v2", "G_*.pth")
+    )
+    gpt = Path(args.gpt) if args.gpt else (
+        newest(REPO / "GPT_weights_v2", "*.ckpt") or newest(exp_dir / "logs_s1_v2", "*.ckpt")
+    )
     if vits is None:
         print(f"没找到 SoVITS 权重：{exp_dir / 'logs_s2_v2'}")
         return 1
@@ -81,8 +88,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"跳过 {key}：缺 {path}")
             continue
         text = " ".join(path.read_text(encoding="utf-8").split())
-        lang = "en" if key == "en" else "zh"
+        lang = {"en": "en", "ja": "ja"}.get(key, "zh")
         engine.text_lang = lang
+        if key == "ja":
+            # 说日文就用日文参考 + 日文参考文本（prompt_lang 也必须跟着改！）
+            engine.ref_wav = (ROOT / "models/voices/ref-jp-game.wav").resolve()
+            engine.ref_text = "新しいゲームに初めて向き合うとき、レベルを上げて装備強化に成功した時。"
+            engine.prompt_lang = "ja"
+        else:
+            engine.ref_wav = (ROOT / args.ref_wav).resolve()
+            engine.ref_text = args.ref_text
+            engine.prompt_lang = "zh"
         t0 = time.perf_counter()
         wave, rate = engine.synthesize(text)
         dt = time.perf_counter() - t0
