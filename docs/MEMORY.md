@@ -1023,6 +1023,23 @@ GPT-SoVITS 保留为离线后备（`tts_backend = "gptsovits"`），权重都在
 **截图验证的三种状态**：卡片悬停（`states.png`）、composer 聚焦（`focus2.png`）、
 输入有字 + 发送键点亮（`chat-states.png`）。以后改 UI 都要这样逐个状态截图确认。
 
+
+### 27.3 第四阶段：消息级交互（v0.32.0）
+
+上一条只做到"控件有状态反馈"，这条补的是**消息层面的交互**：
+
+1. **悬停出现「复制」按钮**：`MessageRow` 里挂一个 22px 的幽灵按钮，
+   `enterEvent` 显示、`leaveEvent` 隐藏；点一下写剪贴板并把文字临时改成"已复制"。
+   用户气泡的按钮在气泡左侧，助手气泡的在右侧。
+2. **等待时的跳动指示器**（`TypingRow`）：三个主色圆点错相 1/3 周期正弦呼吸，
+   纯 `paintEvent` 画，不起额外控件。`_set_busy(True)` 时挂上，
+   `begin_stream()` / `add_message()` 自动收掉。
+
+**踩的坑：模拟 `enterEvent` 不能伪造事件对象。**
+截图脚本里想触发悬停态，写了 `row.enterEvent(type("E", (), ...)())`，
+PySide6 会抛 `TypeError: called with wrong argument types`（它检查真 `QEnterEvent`）。
+截图时直接手动调样式和 `setVisible(True)` 就行，别去伪造 Qt 事件。
+
 ## 6. 关键决策（别推翻）
 
 1. **手动切档，不做自动路由。** 档位 = prompt + 工具集 + 默认模型。

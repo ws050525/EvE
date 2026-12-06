@@ -1548,6 +1548,14 @@ class ChatWindow(QWidget):
         if task is not None:
             task.busy = busy
             task.touch()
+            # 等待回复时给对应任务挂三个跳动的点；真正开始输出会自动收掉
+            try:
+                if busy:
+                    task.chat.show_typing()
+                else:
+                    task.chat.hide_typing()
+            except Exception:
+                pass
         if tid != self._active_id:
             # 后台任务忙不忙，只影响它自己的 chip，不动输入区
             self._refresh_task_bar()

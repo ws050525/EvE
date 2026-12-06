@@ -6,14 +6,16 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPen, QRadialGradient
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QRadialGradient
 from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -82,16 +84,31 @@ class MessageRow(QWidget):
             + theme.BUBBLE_HOVER_QSS_SUFFIX
         )
 
+        self._text = text
+        self.copy_btn = QPushButton("复制", self)
+        self.copy_btn.setCursor(Qt.PointingHandCursor)
+        self.copy_btn.setFixedHeight(22)
+        self.copy_btn.setStyleSheet(
+            f"QPushButton {{ background: transparent; border: 1px solid {theme.LINE};"
+            f" border-radius: 7px; color: {theme.TEXT2};"
+            f" font-family: {theme.FONT_STACK}; font-size: 10px; padding: 0 8px; }}"
+            f" QPushButton:hover {{ color: {theme.TEXT0}; border-color: #3A4350; }}"
+        )
+        self.copy_btn.setVisible(False)
+        self.copy_btn.clicked.connect(self._copy)
+
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(9)
         if role == "user":
             row.addStretch(1)
+            row.addWidget(self.copy_btn, 0, Qt.AlignTop)
             row.addWidget(self.bubble, 0, Qt.AlignTop)
         else:
             row.addWidget(self.avatar, 0, Qt.AlignTop)
             row.addSpacing(2)
             row.addWidget(self.bubble, 0, Qt.AlignTop)
+            row.addWidget(self.copy_btn, 0, Qt.AlignTop)
             row.addStretch(1)
 
         if text:
@@ -117,11 +134,20 @@ class MessageRow(QWidget):
     def enterEvent(self, event) -> None:  # noqa: N802
         if self.role != "system":
             self.bubble.setStyleSheet(self._hover_qss)
+            if self._text.strip():
+                self.copy_btn.setVisible(True)
+                self.copy_btn.raise_()
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802
         self.bubble.setStyleSheet(self._base_qss)
+        self.copy_btn.setVisible(False)
         super().leaveEvent(event)
+
+    def _copy(self) -> None:
+        QGuiApplication.clipboard().setText(self._text)
+        self.copy_btn.setText("已复制")
+        QTimer.singleShot(1100, lambda: self.copy_btn.setText("复制"))
 
     def set_text(self, text: str) -> None:
         self._text = text
@@ -222,6 +248,50 @@ class ToolRow(QWidget):
         self.label.setStyleSheet(self._qss(color))
 
 
+class TypingRow(QWidget):
+    """等待回复时的三个跳动点。
+
+    空白等待最让人怀疑"是不是卡了"；三个点在动，至少说明还活着。
+    纯 paintEvent 画，不额外起控件，开销可以忽略。
+    """
+
+    DOTS = 3
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._phase = 0.0
+        dot = 7
+        gap = 6
+        self.setFixedSize(AVATAR + 2 + dot * self.DOTS + gap * (self.DOTS - 1) + 20, AVATAR)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(90)
+
+    def _tick(self) -> None:
+        self._phase += 0.22
+        self.update()
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        self._timer.stop()
+        super().hideEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        dot = 7
+        gap = 6
+        x = AVATAR + 10
+        y = AVATAR / 2
+        for i in range(self.DOTS):
+            # 每个点错开 1/3 个周期，看起来像从左往右荡过去
+            wave = math.sin(self._phase - i * 1.1)
+            alpha = int(90 + 120 * max(0.0, wave))
+            color = QColor(theme.ACCENT_RGB[0], theme.ACCENT_RGB[1], theme.ACCENT_RGB[2], alpha)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(color)
+            painter.drawEllipse(int(x + i * (dot + gap)), int(y - dot / 2), dot, dot)
+
+
 class ChatView(QScrollArea):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -251,6 +321,7 @@ class ChatView(QScrollArea):
         self._last_time: datetime | None = None
         self._stream_row: MessageRow | None = None
         self._stream_buffer = ""
+        self._typing: TypingRow | None = None
 
     # ---------- 布局辅助 ----------
 
@@ -288,9 +359,27 @@ class ChatView(QScrollArea):
         bar = self.verticalScrollBar()
         bar.setValue(bar.maximum())
 
+    # ---------- 打字指示器 ----------
+
+    def show_typing(self) -> None:
+        if self._typing is not None:
+            return
+        self._typing = TypingRow(self._container)
+        self._insert(self._typing)
+        self._scroll_bottom()
+
+    def hide_typing(self) -> None:
+        if self._typing is None:
+            return
+        self._typing.setParent(None)
+        self._typing.deleteLater()
+        self._typing = None
+
     # ---------- 对外 ----------
 
     def add_message(self, role: str, text: str) -> None:
+        if role != "user":
+            self.hide_typing()
         self._stamp()
         row = MessageRow(role, text, self._container)
         self._insert(row)
@@ -316,6 +405,7 @@ class ChatView(QScrollArea):
         self._scroll_bottom()
 
     def begin_stream(self) -> None:
+        self.hide_typing()
         self._stamp()
         self._stream_buffer = ""
         self._stream_row = MessageRow("assistant", "", self._container)
@@ -346,3 +436,4 @@ class ChatView(QScrollArea):
         self._last_time = None
         self._stream_row = None
         self._stream_buffer = ""
+        self._typing = None
