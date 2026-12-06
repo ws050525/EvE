@@ -72,9 +72,10 @@ silero_vad_model = "models/voice/silero_vad.onnx"
 # 播报。backend 二选一：
 #   vits      = sherpa-onnx VITS（快、省资源，语气平；下面 tts_model 那套）
 #   cosyvoice = CosyVoice2-0.5B（自然得多，占 2–3GB 显存，首次加载十几秒）
-# vits = sherpa-onnx 的 melo（吐字清楚、稳定）；cosyvoice = 复刻音色（更像指定的人，但吐字糊）
-# 2026-11-23 按反馈换回 vits：CosyVoice 300M + 10 秒参考，吐字不清、英文数字也不对
-tts_backend = "vits"
+# gptsovits = 微调出来的游戏原声（吐字最清楚，推荐）
+# vits      = sherpa-onnx 的 melo（兜底：吐字稳但音色不是她）
+# cosyvoice = 零样本复刻（已废弃，吐字糊）
+tts_backend = "gptsovits"
 # 300M（v1）语速正常、自带「中文女/中文男」等预置音色；
 # 0.5B（v2）音质更好但实测念得极慢（1.3 字/秒），先留着备用。
 cosy_model = "models/CosyVoice-300M-SFT"
@@ -102,17 +103,17 @@ gpt_ref_text = "自从认识了老师，爱丽丝的内部就自动编写了一�
 # gpt_ref_text = "新しいゲームに初めて向き合うとき、レベルを上げて装備強化に成功した時。"
 gpt_half = true              # 半精度：省显存、更快，4060 够用
 # 微调权重（留空 = 用 v2 预训练零样本）。训练产物见 .vendor/GPT-SoVITS/SoVITS_weights_v2 和 GPT_weights_v2
-# 双语模型（CN 140 + JP 141 混合训练）
-gpt_vits_path = ".vendor/GPT-SoVITS/SoVITS_weights_v2/cnjp-v1_e4_s184.pth"
-gpt_t2s_path = ".vendor/GPT-SoVITS/GPT_weights_v2/cnjp-v1-e12.ckpt"
-# 想换回纯中文模型：
-# gpt_vits_path = ".vendor/GPT-SoVITS/SoVITS_weights_v2/cn-v2_e8.pth"
-# gpt_t2s_path = ".vendor/GPT-SoVITS/GPT_weights_v2/cn-v2-e12.ckpt"
+# 纯中文模型（CN 140 段 / 9.8 分钟）—— 中文最稳，默认用它
+gpt_vits_path = ".vendor/GPT-SoVITS/SoVITS_weights_v2/cn-v2_e8.pth"
+gpt_t2s_path = ".vendor/GPT-SoVITS/GPT_weights_v2/cn-v2-e12.ckpt"
+# 双语模型（CN 140 + JP 141）：中文略逊，但能说日文
+# gpt_vits_path = ".vendor/GPT-SoVITS/SoVITS_weights_v2/cnjp-v1_e4_s184.pth"
+# gpt_t2s_path = ".vendor/GPT-SoVITS/GPT_weights_v2/cnjp-v1-e12.ckpt"
 # 下面这些只在 backend = "vits" 时生效
 tts_model = "models/voice/vits-melo-tts-zh_en"
 tts_enabled = true
 tts_live = false              # false = 等整段回复生成完再念（连贯）；true = 边生成边念（首声快但会有缝）
-tts_speed = 1.05             # 0.5–2.0；1.0 是模型原始语速。太快会显得急
+tts_speed = 1.15             # 0.5–2.0；1.0 是原始语速。实测 1.1–1.2 大约 5 字/秒，再快会发尖
 tts_volume = 1.0             # 0–1.5
 tts_speaker = 0              # 单人模型只有一个音色
 tts_noise_scale = 0.667      # 语气起伏：调大更有感情，超过 0.9 容易沙哑
