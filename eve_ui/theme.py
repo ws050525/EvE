@@ -25,6 +25,26 @@ DANGER = "#F06A6A"
 
 FONT_STACK = '"Microsoft YaHei UI", "Segoe UI", "Microsoft YaHei", sans-serif'
 
+# 字号阶梯：一处定义，全局引用。hero 用 display，正文用 body，提示用 caption。
+SIZE_DISPLAY = 26
+SIZE_TITLE = 15
+SIZE_BODY = 14
+SIZE_LABEL = 13
+SIZE_SMALL = 12
+SIZE_CAPTION = 11
+
+
+def label_qss(size: int = SIZE_LABEL, color: str = TEXT1, weight: int = 400) -> str:
+    """QLabel 的统一文字样式。
+
+    界面里之前到处是 `font-size: 13px` 这种手写串，改一次字号要翻十几个地方。
+    统一从这里取，层级才是"统一"的。
+    """
+    return (
+        f"color: {color}; font-family: {FONT_STACK};"
+        f" font-size: {size}px; font-weight: {weight};"
+    )
+
 # 统一的输入框：合成式输入区也复用它
 INPUT_QSS = f"""
 QLineEdit {{
@@ -215,30 +235,8 @@ QFrame#ConfirmCard {{
     border-radius: 14px;
 }}
 """
-
-# 输入框旁边的语音按钮
-VOICE_BUTTON_QSS = f"""
-QPushButton {{
-    background: {PANEL};
-    border: 1px solid {LINE};
-    border-radius: 12px;
-    color: {TEXT1};
-    font-family: {FONT_STACK};
-    font-size: 12px;
-    padding: 0 14px;
-}}
-QPushButton:hover {{
-    color: {TEXT0};
-    border-color: {ACCENT};
-}}
-QPushButton:disabled {{
-    color: {TEXT2};
-}}
-"""
-
 # 输入区：整块合成式容器。里面输入框不再画自己的边框，
 # 这样"输入 + 语音 + 发送"读起来是一个控件，而不是四个并排的方块。
-# 聚焦时整块边框亮成主色——光标在哪，焦点在哪，一眼可见。
 COMPOSER_QSS = f"""
 QFrame#composer {{
     background: {PANEL};

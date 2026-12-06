@@ -510,9 +510,7 @@ class ChatWindow(QWidget):
 
         self.status = QLabel("", self)
         self.status.setAlignment(Qt.AlignCenter)
-        self.status.setStyleSheet(
-            f"color: {theme.TEXT2}; font-family: {theme.FONT_STACK}; font-size: 12px;"
-        )
+        self.status.setStyleSheet(theme.label_qss(theme.SIZE_SMALL, theme.TEXT2))
         self.status.setFixedHeight(20)
         body.addWidget(self.status)
 
@@ -723,10 +721,7 @@ class ChatWindow(QWidget):
         layout.addWidget(self.mobius_small)
 
         title = QLabel("EVE", bar)
-        title.setStyleSheet(
-            f"color: {theme.TEXT0}; font-family: {theme.FONT_STACK};"
-            " font-size: 15px; font-weight: 600;"
-        )
+        title.setStyleSheet(theme.label_qss(theme.SIZE_TITLE, theme.TEXT0, 600))
         layout.addWidget(title)
         layout.addStretch(1)
 
@@ -842,17 +837,13 @@ class ChatWindow(QWidget):
 
         greeting = QLabel(GREETING, hero)
         greeting.setAlignment(Qt.AlignCenter)
-        greeting.setStyleSheet(
-            f"color: {theme.TEXT0}; font-family: {theme.FONT_STACK}; font-size: 26px;"
-            " font-weight: 600;"
-        )
+        greeting.setStyleSheet(theme.label_qss(theme.SIZE_DISPLAY, theme.TEXT0, 600))
         layout.addWidget(greeting)
 
         subtitle = QLabel(SUBTITLE, hero)
         subtitle.setAlignment(Qt.AlignCenter)
         subtitle.setStyleSheet(
-            f"color: {theme.TEXT1}; font-family: {theme.FONT_STACK}; font-size: 13px;"
-            " padding-top: 2px;"
+            theme.label_qss(theme.SIZE_LABEL, theme.TEXT1) + " padding-top: 2px;"
         )
         layout.addWidget(subtitle)
 

@@ -1105,6 +1105,31 @@ PySide6 会抛 `TypeError: called with wrong argument types`（它检查真 `QEn
 "胶囊 + 弧线"重复画两层。重构绘制函数时一定要看清 return 位置——
 `happy` / `sleepy` 里都有 `return`，新逻辑必须放在它们之后。
 
+
+### 27.8 第八阶段：真正"统一字体层级"（v0.36.0）
+
+objective 里写了"统一配色与字体层级"。配色早就统一了，**字体层级其实一直没统一**——
+`main_window.py` / `chat_view.py` 里到处是手写的 `font-size: 13px`，改一次字号要翻十几处。
+
+这轮补上：
+
+```python
+SIZE_DISPLAY = 26   # 空态问候语
+SIZE_TITLE   = 15   # 顶栏字标
+SIZE_BODY    = 14   # 正文/气泡
+SIZE_LABEL   = 13   # 副标题、按钮
+SIZE_SMALL   = 12   # 状态行
+SIZE_CAPTION = 11   # 说明文字
+def label_qss(size=SIZE_LABEL, color=TEXT1, weight=400) -> str
+```
+
+字标、问候语、副标题、状态行已经改用它，其余逐步迁移。
+
+**顺手清理**：审计了 theme 里 36 个常量，`VOICE_BUTTON_QSS` 在改成 composer 之后
+再无引用，删掉。**删的时候手滑把下一个常量的赋值行一起切掉了**
+（`COMPOSER_QSS = f"""`），编译立刻报 `IndentationError` ——
+用字符串下标切片删代码很危险，宁可多读一遍再改用整段替换。
+
 ## 6. 关键决策（别推翻）
 
 1. **手动切档，不做自动路由。** 档位 = prompt + 工具集 + 默认模型。
