@@ -60,7 +60,7 @@ SUGGESTIONS = ("打开记事本", "解释一下什么是 Agent", "帮我理一�
 # 唤醒后的应答语。要短：两个字合成快，不会让人干等
 WAKE_REPLY = "Boss，我在"
 
-TOP_BAR = 44
+TOP_BAR = 48
 SIDE = 96
 
 
@@ -500,7 +500,7 @@ class ChatWindow(QWidget):
         divider.setFixedHeight(1)
         divider.setStyleSheet(
             "background: qlineargradient(x1:0, y1:0, x2:1, y2:0,"
-            " stop:0 rgba(37,42,51,0), stop:0.5 #252A33, stop:1 rgba(37,42,51,0));"
+            f" stop:0 rgba(39,45,57,0), stop:0.5 {theme.LINE}, stop:1 rgba(39,45,57,0));"
         )
         root.addWidget(divider)
         root.addSpacing(10)
@@ -700,52 +700,59 @@ class ChatWindow(QWidget):
         title = QLabel("EVE", bar)
         title.setStyleSheet(
             f"color: {theme.TEXT0}; font-family: {theme.FONT_STACK};"
-            " font-size: 14px; font-weight: 600;"
+            " font-size: 15px; font-weight: 600;"
         )
         layout.addWidget(title)
         layout.addStretch(1)
 
         self.dot = QLabel(bar)
-        self.dot.setFixedSize(7, 7)
+        self.dot.setFixedSize(8, 8)
         self._set_dot(theme.TEXT2)
         layout.addWidget(self.dot)
-        layout.addSpacing(4)
+        layout.addSpacing(6)
 
         self.mode_chip = QPushButton("chat", bar)
-        self.mode_chip.setFixedHeight(20)
+        self.mode_chip.setFixedHeight(24)
         self.mode_chip.setCursor(Qt.PointingHandCursor)
         self.mode_chip.setStyleSheet(theme.MODE_CHIP_QSS)
         self.mode_chip.clicked.connect(self._open_mode_menu)
         layout.addWidget(self.mode_chip, 0, Qt.AlignVCenter)
-        layout.addSpacing(4)
+        layout.addSpacing(6)
 
         self.ctx_chip = QPushButton("ctx", bar)
-        self.ctx_chip.setFixedHeight(20)
+        self.ctx_chip.setFixedHeight(24)
         self.ctx_chip.setCursor(Qt.PointingHandCursor)
         self.ctx_chip.setStyleSheet(theme.MODE_CHIP_QSS)
         self.ctx_chip.setToolTip("上下文预算与步数上限")
         self.ctx_chip.clicked.connect(self._open_limits_menu)
         layout.addWidget(self.ctx_chip, 0, Qt.AlignVCenter)
-        layout.addSpacing(4)
+        layout.addSpacing(6)
 
         # 一键权限：点一下在"逐次询问"和"完全权限"之间切。状态会存进 .data/prefs.json
         self.perm_chip = QPushButton("权限", bar)
-        self.perm_chip.setFixedHeight(20)
+        self.perm_chip.setFixedHeight(24)
         self.perm_chip.setCursor(Qt.PointingHandCursor)
         self.perm_chip.setStyleSheet(theme.PERM_CHIP_QSS)
         self.perm_chip.clicked.connect(self._toggle_auto_confirm)
         layout.addWidget(self.perm_chip, 0, Qt.AlignVCenter)
-        layout.addSpacing(4)
+        layout.addSpacing(6)
 
         # 新任务：后台任务不会被它打断，切过去就是一份干净的上下文
         self.new_task_btn = QPushButton("＋", bar)
-        self.new_task_btn.setFixedSize(26, 20)
+        self.new_task_btn.setFixedSize(28, 24)
         self.new_task_btn.setCursor(Qt.PointingHandCursor)
         self.new_task_btn.setStyleSheet(theme.MODE_CHIP_QSS)
         self.new_task_btn.setToolTip("开一个新任务（Ctrl+T）。正在跑的任务会继续跑。")
         self.new_task_btn.clicked.connect(self._new_task_clicked)
         layout.addWidget(self.new_task_btn, 0, Qt.AlignVCenter)
-        layout.addSpacing(4)
+        layout.addSpacing(8)
+
+        # 细分隔线：把"状态/模型/花费"和"窗口按钮"视觉上切开
+        vline = QFrame(bar)
+        vline.setFixedSize(1, 16)
+        vline.setStyleSheet(f"background: {theme.LINE};")
+        layout.addWidget(vline, 0, Qt.AlignVCenter)
+        layout.addSpacing(8)
 
         self.model_label = QPushButton("", bar)
         self.model_label.setCursor(Qt.PointingHandCursor)
@@ -763,13 +770,13 @@ class ChatWindow(QWidget):
         self.cost_label.setToolTip("本次会话累计估算花费（本地模型不计费）")
         self.cost_label.setStyleSheet(
             f"color: {theme.TEXT2}; font-family: {theme.FONT_STACK}; font-size: 11px;"
-            " padding-right: 6px;"
+            " padding-right: 10px;"
         )
         layout.addWidget(self.cost_label)
 
         for text, slot in (("—", self.showMinimized), ("×", self.close)):
             btn = QPushButton(text, bar)
-            btn.setFixedSize(30, 26)
+            btn.setFixedSize(32, 28)
             btn.setStyleSheet(theme.FLAT_BUTTON_QSS)
             btn.clicked.connect(slot)
             layout.addWidget(btn)
@@ -785,19 +792,20 @@ class ChatWindow(QWidget):
 
         self.mobius = MobiusWidget(hero, 220)
         layout.addWidget(self.mobius, 0, Qt.AlignHCenter)
-        layout.addSpacing(26)
+        layout.addSpacing(30)
 
         greeting = QLabel(GREETING, hero)
         greeting.setAlignment(Qt.AlignCenter)
         greeting.setStyleSheet(
-            f"color: {theme.TEXT0}; font-family: {theme.FONT_STACK}; font-size: 20px;"
+            f"color: {theme.TEXT0}; font-family: {theme.FONT_STACK}; font-size: 24px;"
+            " font-weight: 600;"
         )
         layout.addWidget(greeting)
 
         subtitle = QLabel(SUBTITLE, hero)
         subtitle.setAlignment(Qt.AlignCenter)
         subtitle.setStyleSheet(
-            f"color: {theme.TEXT2}; font-family: {theme.FONT_STACK}; font-size: 13px;"
+            f"color: {theme.TEXT1}; font-family: {theme.FONT_STACK}; font-size: 13px;"
         )
         layout.addWidget(subtitle)
 
@@ -820,25 +828,25 @@ class ChatWindow(QWidget):
 
     def _build_input_row(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        row.setContentsMargins(SIDE, 12, SIDE, 26)
+        row.setContentsMargins(SIDE, 12, SIDE, 24)
         row.setSpacing(10)
 
         self.input = QLineEdit(self)
         self.input.setPlaceholderText("输入…")
         self.input.setStyleSheet(theme.INPUT_QSS)
-        self.input.setMinimumHeight(44)
+        self.input.setMinimumHeight(46)
         self.input.returnPressed.connect(self._send)
         self.input.installEventFilter(self)
 
         self.send_btn = QPushButton("发送", self)
         self.send_btn.setStyleSheet(theme.SEND_BUTTON_QSS)
-        self.send_btn.setMinimumHeight(44)
+        self.send_btn.setMinimumHeight(46)
         self.send_btn.clicked.connect(self._on_send_clicked)
 
         self.voice_btn = QPushButton("语音", self)
         self.voice_btn.setCursor(Qt.PointingHandCursor)
         self.voice_btn.setStyleSheet(theme.VOICE_BUTTON_QSS)
-        self.voice_btn.setMinimumHeight(44)
+        self.voice_btn.setMinimumHeight(46)
         self.voice_btn.setFixedWidth(72)
         self.voice_btn.setToolTip("点一下开始说，说完停一下自动结束（空格 / Ctrl+Space）")
         self.voice_btn.clicked.connect(self._on_voice)
@@ -847,7 +855,7 @@ class ChatWindow(QWidget):
         self.resume_btn = QPushButton("继续", self)
         self.resume_btn.setCursor(Qt.PointingHandCursor)
         self.resume_btn.setStyleSheet(theme.VOICE_BUTTON_QSS)
-        self.resume_btn.setMinimumHeight(44)
+        self.resume_btn.setMinimumHeight(46)
         self.resume_btn.setFixedWidth(64)
         self.resume_btn.setVisible(False)
         self.resume_btn.setToolTip("接着上次没做完的任务继续（Ctrl+R），右键看断点列表")
@@ -1951,7 +1959,7 @@ class ChatWindow(QWidget):
         rect = self.rect().adjusted(1, 1, -1, -1)
         painter.setBrush(QColor(theme.BG))
         painter.setPen(QPen(QColor(theme.LINE), 1))
-        painter.drawRoundedRect(rect, 16, 16)
+        painter.drawRoundedRect(rect, 18, 18)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.LeftButton and event.position().y() < TOP_BAR:

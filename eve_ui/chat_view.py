@@ -92,16 +92,17 @@ class MessageRow(QWidget):
     @staticmethod
     def _bubble_qss(role: str) -> str:
         if role == "user":
-            background, color, bl, br = "#17302E", theme.TEXT0, 4, 12
+            background, color, bl, br = "#12332B", theme.TEXT0, 4, 14
         elif role == "system":
-            background, color, bl, br = "#2A1D1D", theme.DANGER, 12, 12
+            background, color, bl, br = "#2A1D1D", theme.DANGER, 14, 14
         else:
-            background, color, bl, br = theme.PANEL, theme.TEXT0, 12, 4
+            background, color, bl, br = theme.BUBBLE, theme.TEXT0, 14, 4
         return (
             f"background: {background};"
-            f" border-top-left-radius: 12px; border-top-right-radius: 12px;"
+            f" border: 1px solid {theme.LINE};"
+            f" border-top-left-radius: 14px; border-top-right-radius: 14px;"
             f" border-bottom-left-radius: {bl}px; border-bottom-right-radius: {br}px;"
-            f" padding: 10px 14px; color: {color};"
+            f" padding: 11px 15px; color: {color};"
             f" font-family: {theme.FONT_STACK}; font-size: 14px;"
         )
 

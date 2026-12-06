@@ -777,7 +777,9 @@ def cosyvoice_settings_follow_config():
 
     cfg = load_config()
     voice = cfg.voice
-    assert voice.tts_backend in {"vits", "cosyvoice", "gptsovits"}, voice.tts_backend
+    assert voice.tts_backend in {"vits", "cosyvoice", "gptsovits", "edge"}, voice.tts_backend
+    if voice.tts_backend == "edge":
+        assert voice.edge_voice, voice
     if voice.tts_backend == "gptsovits":
         # 微调模型必须有参考音频做说话人锚点
         assert voice.gpt_ref_wav and voice.gpt_ref_text, voice

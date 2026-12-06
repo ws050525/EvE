@@ -1,28 +1,35 @@
-"""界面配色与通用样式。一处定义，全局引用。"""
+"""界面配色与通用样式。一处定义，全局引用。
+
+v2 重构（0.29.0）：
+- 底色从纯黑往冷调压，层级用"背景 < 面板 < 浮起"三级灰
+- 主色保持青绿（莫比乌斯/悬浮球都吃 ACCENT_RGB），只把明度提一档
+- 圆角统一：大容器 16、卡片 12、胶囊 999
+"""
 
 from __future__ import annotations
 
-BG = "#0B0D10"
-PANEL = "#12151A"
-BUBBLE = "#1A1E25"
-LINE = "#252A33"
-TEXT0 = "#E9ECF1"
-TEXT1 = "#9BA4B2"
-TEXT2 = "#5E6672"
-ACCENT = "#5CE1C8"
-ACCENT_RGB = (92, 225, 200)
+BG = "#0A0C11"
+PANEL = "#14171E"
+BUBBLE = "#1B202A"
+LINE = "#272D39"
+TEXT0 = "#ECF0F5"
+TEXT1 = "#99A3B4"
+TEXT2 = "#5D6775"
+ACCENT = "#5EE6CE"
+ACCENT_RGB = (94, 230, 206)
 VIOLET_RGB = (124, 140, 255)
-WARN = "#F0B563"
-DANGER = "#EF6B6B"
+WARN = "#F2B95C"
+DANGER = "#F06A6A"
 
 FONT_STACK = '"Microsoft YaHei UI", "Segoe UI", "Microsoft YaHei", sans-serif'
 
+# 统一的输入框：合成式输入区也复用它
 INPUT_QSS = f"""
 QLineEdit {{
     background: {PANEL};
     border: 1px solid {LINE};
-    border-radius: 10px;
-    padding: 10px 14px;
+    border-radius: 12px;
+    padding: 11px 14px;
     color: {TEXT0};
     font-family: {FONT_STACK};
     font-size: 14px;
@@ -30,7 +37,7 @@ QLineEdit {{
     selection-color: {BG};
 }}
 QLineEdit:focus {{
-    border: 1px solid #2F3944;
+    border: 1px solid {ACCENT};
 }}
 QLineEdit:disabled {{
     color: {TEXT2};
@@ -60,35 +67,37 @@ SEND_BUTTON_QSS = f"""
 QPushButton {{
     background: {ACCENT};
     border: none;
-    border-radius: 10px;
-    color: {BG};
+    border-radius: 12px;
+    color: #06211C;
     font-family: {FONT_STACK};
     font-size: 13px;
     font-weight: 600;
     padding: 10px 18px;
 }}
 QPushButton:hover {{
-    background: #74EBD4;
+    background: #79F0DB;
+}}
+QPushButton:pressed {{
+    background: #4EC9B3;
 }}
 QPushButton:disabled {{
-    background: #23302F;
+    background: #1C2529;
     color: {TEXT2};
 }}
 """
 
 CHIP_QSS = f"""
 QPushButton {{
-    background: transparent;
+    background: {PANEL};
     border: 1px solid {LINE};
-    border-radius: 15px;
+    border-radius: 999px;
     color: {TEXT1};
     font-family: {FONT_STACK};
     font-size: 12px;
-    padding: 8px 16px;
+    padding: 9px 18px;
 }}
 QPushButton:hover {{
-    border-color: #38424E;
-    background: {PANEL};
+    border-color: {ACCENT};
     color: {TEXT0};
 }}
 QPushButton:pressed {{
@@ -100,8 +109,8 @@ MODE_CHIP_QSS = f"""QPushButton {{
     color: {TEXT1};
     background: {PANEL};
     border: 1px solid {LINE};
-    border-radius: 10px;
-    padding: 0 10px;
+    border-radius: 999px;
+    padding: 0 12px;
     font-family: {FONT_STACK};
     font-size: 11px;
 }}
@@ -113,13 +122,13 @@ QPushButton::menu-indicator {{ width: 0; }}
 """
 
 # 权限开关：平时低调，打开"完全权限"时整颗变成警示色——它在关掉所有确认，
-# 用户随时应该能一眼看见自己现在处在哪个状态。
+# 用户随时应该能一眼看见自己当前处在哪个状态。
 PERM_CHIP_QSS = f"""QPushButton {{
     color: {TEXT2};
     background: {PANEL};
     border: 1px solid {LINE};
-    border-radius: 10px;
-    padding: 0 8px;
+    border-radius: 999px;
+    padding: 0 12px;
     font-family: {FONT_STACK};
     font-size: 11px;
 }}
@@ -128,10 +137,10 @@ QPushButton:hover {{ color: {TEXT0}; border-color: #3A4350; }}
 
 PERM_CHIP_ON_QSS = f"""QPushButton {{
     color: {WARN};
-    background: rgba(240, 181, 99, 0.12);
+    background: rgba(242, 185, 92, 0.12);
     border: 1px solid {WARN};
-    border-radius: 10px;
-    padding: 0 8px;
+    border-radius: 999px;
+    padding: 0 12px;
     font-family: {FONT_STACK};
     font-size: 11px;
 }}
@@ -145,13 +154,13 @@ QPushButton {{
     background: {ACCENT};
     border: none;
     border-radius: 8px;
-    color: {BG};
+    color: #06211C;
     font-family: {FONT_STACK};
     font-size: 11px;
     font-weight: 600;
     padding: 5px 14px;
 }}
-QPushButton:hover {{ background: #74EBD4; }}
+QPushButton:hover {{ background: #79F0DB; }}
 """
 
 DENY_BUTTON_QSS = f"""
@@ -185,7 +194,7 @@ VOICE_BUTTON_QSS = f"""
 QPushButton {{
     background: {PANEL};
     border: 1px solid {LINE};
-    border-radius: 10px;
+    border-radius: 12px;
     color: {TEXT1};
     font-family: {FONT_STACK};
     font-size: 12px;
@@ -193,7 +202,7 @@ QPushButton {{
 }}
 QPushButton:hover {{
     color: {TEXT0};
-    border-color: #3A4350;
+    border-color: {ACCENT};
 }}
 QPushButton:disabled {{
     color: {TEXT2};
@@ -229,7 +238,7 @@ MENU_QSS = f"""
 QMenu {{
     background: {PANEL};
     border: 1px solid {LINE};
-    border-radius: 10px;
+    border-radius: 12px;
     padding: 6px;
     color: {TEXT0};
     font-family: {FONT_STACK};
