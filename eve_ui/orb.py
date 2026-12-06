@@ -44,7 +44,7 @@ class BubbleWindow(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
 
         self.title = QLabel("", self)
-        self.title.setMaximumWidth(220)
+        self.title.setMaximumWidth(252)
         self.title.setWordWrap(True)
         self.title.setStyleSheet(
             f"color: {theme.TEXT0}; font-family: {theme.FONT_STACK}; font-size: 12px;"
@@ -54,10 +54,10 @@ class BubbleWindow(QWidget):
             f"color: {theme.TEXT1}; font-family: {theme.FONT_STACK}; font-size: 10px;"
         )
         self.detail.setWordWrap(True)
-        self.detail.setMaximumWidth(220)
+        self.detail.setMaximumWidth(252)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setContentsMargins(15, 11, 15, 11)
         layout.setSpacing(2)
         layout.addWidget(self.title)
         layout.addWidget(self.detail)
@@ -90,9 +90,9 @@ class BubbleWindow(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         rect = self.rect().adjusted(1, 1, -1, -1)
-        painter.setBrush(QColor(theme.BUBBLE))
+        painter.setBrush(QColor(theme.PANEL))
         painter.setPen(QPen(QColor(theme.DANGER if self._pending else theme.LINE), 1))
-        painter.drawRoundedRect(rect, 10, 10)
+        painter.drawRoundedRect(rect, 12, 12)
 
     def show_message(self, title: str, detail: str = "", anchor: QWidget | None = None) -> None:
         self._pending = False
@@ -236,8 +236,8 @@ class OrbWindow(QWidget):
 
         # 球体
         body = QRadialGradient(cx - r * 0.35, cy - r * 0.45, r * 1.9)
-        body.setColorAt(0.0, QColor("#161C24"))
-        body.setColorAt(1.0, QColor("#090C10"))
+        body.setColorAt(0.0, QColor(theme.BUBBLE))
+        body.setColorAt(1.0, QColor(theme.BG))
         painter.setBrush(body)
         painter.drawEllipse(cx - r, cy - r, r * 2, r * 2)
 
@@ -269,8 +269,8 @@ class OrbWindow(QWidget):
                 accent: QColor, dim: float) -> None:
         drift = math.sin(self._clock * 0.5) * r * 0.08
         for dx, dy, radius, color, alpha in (
-            (-r * 0.35 + drift, -r * 0.40, r * 0.85, QColor(60, 190, 170), 95),
-            (r * 0.25, r * 0.20, r * 0.75, QColor(85, 110, 215), 70),
+            (-r * 0.35 + drift, -r * 0.40, r * 0.90, QColor(60, 190, 170), 120),
+            (r * 0.28, r * 0.22, r * 0.80, QColor(85, 110, 215), 92),
         ):
             g = QRadialGradient(cx + dx, cy + dy, radius)
             g.setColorAt(0.0, QColor(color.red(), color.green(), color.blue(), int(alpha * dim)))
@@ -284,13 +284,26 @@ class OrbWindow(QWidget):
     def _eyes(self, painter: QPainter, cx: float, cy: float, r: float,
               accent: QColor, dim: float) -> None:
         ex, ey = r * 0.34, -r * 0.06
-        ew, eh = r * 0.135, r * 0.185 * self._eye_open
+        ew, eh = r * 0.115, r * 0.165 * self._eye_open
         gaze = QPoint(0, 0)
         if self._state == "thinking":
             gaze = QPoint(int(r * 0.06), int(-r * 0.08))
 
         ink = QColor(accent)
         ink.setAlphaF(min(1.0, 0.55 + 0.45 * dim))
+
+        # 眼睛后面垫一层很淡的光：小球的"眼神"才不是两颗贴纸上的圆点
+        for sgn in (-1.1, 1.1):
+            gx = cx + sgn * ex
+            halo = QRadialGradient(gx, cy + ey, max(ew, eh) * 3.6)
+            halo.setColorAt(0.0, QColor(accent.red(), accent.green(), accent.blue(), int(46 * dim)))
+            halo.setColorAt(1.0, QColor(accent.red(), accent.green(), accent.blue(), 0))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(halo)
+            radius = max(ew, eh) * 3.6
+            painter.drawEllipse(int(gx - radius), int(cy + ey - radius),
+                                int(radius * 2), int(radius * 2))
+
         painter.setPen(Qt.NoPen)
         painter.setBrush(ink)
 

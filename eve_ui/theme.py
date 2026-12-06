@@ -213,6 +213,7 @@ QPushButton:disabled {{
 
 # 输入区：整块合成式容器。里面输入框不再画自己的边框，
 # 这样"输入 + 语音 + 发送"读起来是一个控件，而不是四个并排的方块。
+# 聚焦时整块边框亮成主色——光标在哪，焦点在哪，一眼可见。
 COMPOSER_QSS = f"""
 QFrame#composer {{
     background: {PANEL};
@@ -231,6 +232,28 @@ QFrame#composer QLineEdit {{
 }}
 QFrame#composer QLineEdit:disabled {{
     color: {TEXT2};
+}}
+"""
+
+# 聚焦版：只比常态多一行描边颜色
+COMPOSER_QSS_FOCUSED = COMPOSER_QSS.replace(
+    f"border: 1px solid {LINE};", f"border: 1px solid {ACCENT};", 1
+)
+
+# 空态的快捷卡片：正常 / 悬停（主色描边 + 浮起）/ 按下（压暗）三态
+QUICK_CARD_QSS = f"""
+QFrame#QuickCard {{
+    background: {PANEL};
+    border: 1px solid {LINE};
+    border-radius: 14px;
+}}
+QFrame#QuickCard[hover="true"] {{
+    background: {BUBBLE};
+    border: 1px solid {ACCENT};
+}}
+QFrame#QuickCard[hover="true"][pressed="true"] {{
+    background: #232A36;
+    border: 1px solid {ACCENT};
 }}
 """
 
@@ -321,3 +344,7 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
     height: 0;
 }}
 """
+
+
+# 气泡悬停：描边提亮一档，暗示"这条可以交互"（选中/复制）
+BUBBLE_HOVER_QSS_SUFFIX = "; border-color: #38424E;"

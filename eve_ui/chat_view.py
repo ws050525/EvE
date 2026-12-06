@@ -75,7 +75,12 @@ class MessageRow(QWidget):
         )
         self.bubble.setOpenExternalLinks(True)  # 点链接直接用系统浏览器打开
         self.bubble.setMaximumWidth(MAX_BUBBLE)
-        self.bubble.setStyleSheet(self._bubble_qss(role))
+        self._base_qss = self._bubble_qss(role)
+        self.bubble.setStyleSheet(self._base_qss)
+        self._hover_qss = (
+            self._base_qss.rstrip().rstrip(";")
+            + theme.BUBBLE_HOVER_QSS_SUFFIX
+        )
 
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
@@ -109,7 +114,17 @@ class MessageRow(QWidget):
             f" font-family: {theme.FONT_STACK}; font-size: 14px;"
         )
 
+    def enterEvent(self, event) -> None:  # noqa: N802
+        if self.role != "system":
+            self.bubble.setStyleSheet(self._hover_qss)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        self.bubble.setStyleSheet(self._base_qss)
+        super().leaveEvent(event)
+
     def set_text(self, text: str) -> None:
+        self._text = text
         # 文本照原样显示；带网址时才转成富文本，让链接可点
         from .links import has_url, linkify
 

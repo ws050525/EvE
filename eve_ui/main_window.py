@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
 
 from . import theme
 from .bridge import AgentBridge
+from .cards import QuickCard
 from .chat_view import ChatView
 from .mobius import MobiusWidget
 from .orb import OrbWindow
@@ -63,7 +64,12 @@ from eve_core.voice import VoiceSettings, match_wake, mode_aliases, parse_mode_c
 
 GREETING = "今天想做点什么？"
 SUBTITLE = "说句话，或者让我帮你干点活"
-SUGGESTIONS = ("打开记事本", "解释一下什么是 Agent", "帮我理一下今天的待办")
+# 空态的三张快捷卡：图标 / 标题 / 一句说明 / 点下去实际发的内容
+CARD_ACTIONS = (
+    ("✎", "打开记事本", "把笔记工具拉起来", "打开记事本"),
+    ("✦", "解释 Agent", "一句话讲清它能干什么", "解释一下什么是 Agent"),
+    ("☰", "整理待办", "把今天要做的事理成清单", "帮我理一下今天的待办"),
+)
 
 # 唤醒后的应答语。要短：两个字合成快，不会让人干等
 WAKE_REPLY = "Boss，我在"
@@ -830,19 +836,17 @@ class ChatWindow(QWidget):
         )
         layout.addWidget(subtitle)
 
-        chips = QWidget(hero)
-        row = QHBoxLayout(chips)
-        row.setContentsMargins(0, 22, 0, 0)
-        row.setSpacing(10)
+        cards = QWidget(hero)
+        row = QHBoxLayout(cards)
+        row.setContentsMargins(0, 26, 0, 0)
+        row.setSpacing(12)
         row.addStretch(1)
-        for label in SUGGESTIONS:
-            chip = QPushButton(label, chips)
-            chip.setCursor(Qt.PointingHandCursor)
-            chip.setStyleSheet(theme.CHIP_QSS)
-            chip.clicked.connect(lambda _=False, text=label: self._use_chip(text))
-            row.addWidget(chip)
+        for icon, title, note, payload in CARD_ACTIONS:
+            card = QuickCard(icon, title, note, payload, cards)
+            card.clicked.connect(self._use_chip)
+            row.addWidget(card)
         row.addStretch(1)
-        layout.addWidget(chips)
+        layout.addWidget(cards)
 
         layout.addStretch(1)
         return hero
@@ -853,6 +857,8 @@ class ChatWindow(QWidget):
         composer.setObjectName("composer")
         composer.setAttribute(Qt.WA_StyledBackground, True)
         composer.setStyleSheet(theme.COMPOSER_QSS)
+        composer.setProperty("focus", False)
+        self._composer = composer
         composer.setMinimumHeight(58)
 
         inner = QHBoxLayout(composer)
@@ -864,6 +870,7 @@ class ChatWindow(QWidget):
         self.input.setStyleSheet("background: transparent; border: none;")
         self.input.setMinimumHeight(38)
         self.input.returnPressed.connect(self._send)
+        self.input.textChanged.connect(self._on_input_changed)
         self.input.installEventFilter(self)
 
         self.send_btn = QPushButton("发送", composer)
@@ -871,6 +878,7 @@ class ChatWindow(QWidget):
         self.send_btn.setFixedHeight(38)
         self.send_btn.setMinimumWidth(72)
         self.send_btn.clicked.connect(self._on_send_clicked)
+        self.send_btn.setEnabled(False)
 
         self.voice_btn = QPushButton("语音", composer)
         self.voice_btn.setCursor(Qt.PointingHandCursor)
@@ -1038,12 +1046,34 @@ class ChatWindow(QWidget):
 
         输入框里有字就照常打空格——不然聊天里一个空格都打不出来。
         """
+        # 输入框拿到焦点时，整块 composer 的描边亮成主色：焦点在哪一眼可见
+        if obj is self.input and event.type() in (QEvent.FocusIn, QEvent.FocusOut):
+            self._set_composer_focus(event.type() == QEvent.FocusIn)
         if obj is self.input and event.type() == QEvent.KeyPress:
             if event.key() == Qt.Key_Space and not self.input.text().strip():
                 if not self._busy and not self._voice_listening:
                     self._on_voice()
                     return True
         return super().eventFilter(obj, event)
+
+    def _on_input_changed(self, text: str) -> None:
+        """空着时发送键是灰的，一打字就亮起来——最直接的一条交互反馈。"""
+        if self._busy:
+            return
+        self.send_btn.setEnabled(bool(text.strip()))
+
+    def _set_composer_focus(self, on: bool) -> None:
+        """切换 composer 的样式表。
+
+        Qt 的动态属性选择器在这种"自带样式表 + 子控件"的场景里经常不重绘，
+        直接换样式表最稳。
+        """
+        composer = getattr(self, "_composer", None)
+        if composer is None:
+            return
+        composer.setStyleSheet(
+            theme.COMPOSER_QSS_FOCUSED if on else theme.COMPOSER_QSS
+        )
 
     def _on_voice_state(self, state: str) -> None:
         if state == "listening":
@@ -1526,7 +1556,8 @@ class ChatWindow(QWidget):
         self.input.setEnabled(not busy)
         # 忙的时候这颗按钮变成"停止"：长任务跑到一半总得有个地方能叫停
         self.send_btn.setText("停止" if busy else "发送")
-        self.send_btn.setEnabled(True)  # 一直可点：闲着是发送，忙着是停止
+        # 忙的时候永远可点（它是"停止"）；闲的时候得看输入框有没有字
+        self.send_btn.setEnabled(True if busy else bool(self.input.text().strip()))
         if not busy:
             self.input.setFocus()
         self._refresh_task_bar()
