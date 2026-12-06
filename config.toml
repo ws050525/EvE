@@ -113,7 +113,9 @@ gpt_t2s_path = ".vendor/GPT-SoVITS/GPT_weights_v2/cn-v2-e12.ckpt"
 tts_model = "models/voice/vits-melo-tts-zh_en"
 tts_enabled = true
 tts_live = false              # false = 等整段回复生成完再念（连贯）；true = 边生成边念（首声快但会有缝）
-tts_speed = 1.15             # 0.5–2.0；1.0 是原始语速。实测 1.1–1.2 大约 5 字/秒，再快会发尖
+# 0.5–2.0；1.0 是原始语速。GPT-SoVITS 的基础语速本来就比 VITS 慢（4.4 vs 6.2 字/秒），
+# 所以这个值要比以前高才听得出"变快"：1.35 ≈ 5.4 字/秒，1.45 ≈ 6.1 字/秒（接近旧 VITS）
+tts_speed = 1.35
 tts_volume = 1.0             # 0–1.5
 tts_speaker = 0              # 单人模型只有一个音色
 tts_noise_scale = 0.667      # 语气起伏：调大更有感情，超过 0.9 容易沙哑
