@@ -21,12 +21,20 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QShortcut
+from PySide6.QtGui import (
+    QColor,
+    QKeySequence,
+    QLinearGradient,
+    QPainter,
+    QPen,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QDialog,
     QFrame,
+    QGraphicsDropShadowEffect,
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
@@ -739,9 +747,15 @@ class ChatWindow(QWidget):
 
         # 新任务：后台任务不会被它打断，切过去就是一份干净的上下文
         self.new_task_btn = QPushButton("＋", bar)
-        self.new_task_btn.setFixedSize(28, 24)
+        self.new_task_btn.setFixedSize(28, 28)
         self.new_task_btn.setCursor(Qt.PointingHandCursor)
-        self.new_task_btn.setStyleSheet(theme.MODE_CHIP_QSS)
+        # 单独一套样式：不能带左右 padding，否则 28px 宽的按钮把字形挤没了
+        self.new_task_btn.setStyleSheet(
+            f"QPushButton {{ color: {theme.TEXT1}; background: {theme.PANEL};"
+            f" border: 1px solid {theme.LINE}; border-radius: 14px; padding: 0;"
+            f" font-family: {theme.FONT_STACK}; font-size: 15px; }}"
+            f" QPushButton:hover {{ color: {theme.TEXT0}; border-color: #3A4350; }}"
+        )
         self.new_task_btn.setToolTip("开一个新任务（Ctrl+T）。正在跑的任务会继续跑。")
         self.new_task_btn.clicked.connect(self._new_task_clicked)
         layout.addWidget(self.new_task_btn, 0, Qt.AlignVCenter)
@@ -790,14 +804,20 @@ class ChatWindow(QWidget):
         layout.setSpacing(0)
         layout.addStretch(1)
 
-        self.mobius = MobiusWidget(hero, 220)
+        self.mobius = MobiusWidget(hero, 236)
+        # 环后面加一层主色光晕：有了"光"整个空态才像一个发光体，而不是一张贴纸
+        glow = QGraphicsDropShadowEffect(self.mobius)
+        glow.setBlurRadius(90)
+        glow.setColor(QColor(theme.ACCENT_RGB[0], theme.ACCENT_RGB[1], theme.ACCENT_RGB[2], 90))
+        glow.setOffset(0, 0)
+        self.mobius.setGraphicsEffect(glow)
         layout.addWidget(self.mobius, 0, Qt.AlignHCenter)
-        layout.addSpacing(30)
+        layout.addSpacing(34)
 
         greeting = QLabel(GREETING, hero)
         greeting.setAlignment(Qt.AlignCenter)
         greeting.setStyleSheet(
-            f"color: {theme.TEXT0}; font-family: {theme.FONT_STACK}; font-size: 24px;"
+            f"color: {theme.TEXT0}; font-family: {theme.FONT_STACK}; font-size: 26px;"
             " font-weight: 600;"
         )
         layout.addWidget(greeting)
@@ -806,6 +826,7 @@ class ChatWindow(QWidget):
         subtitle.setAlignment(Qt.AlignCenter)
         subtitle.setStyleSheet(
             f"color: {theme.TEXT1}; font-family: {theme.FONT_STACK}; font-size: 13px;"
+            " padding-top: 2px;"
         )
         layout.addWidget(subtitle)
 
@@ -827,36 +848,44 @@ class ChatWindow(QWidget):
         return hero
 
     def _build_input_row(self) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setContentsMargins(SIDE, 12, SIDE, 24)
-        row.setSpacing(10)
+        # 一整块 composer：输入框 + 语音 + 发送 收在同一个圆角容器里
+        composer = QFrame(self)
+        composer.setObjectName("composer")
+        composer.setAttribute(Qt.WA_StyledBackground, True)
+        composer.setStyleSheet(theme.COMPOSER_QSS)
+        composer.setMinimumHeight(58)
 
-        self.input = QLineEdit(self)
+        inner = QHBoxLayout(composer)
+        inner.setContentsMargins(10, 8, 8, 8)
+        inner.setSpacing(6)
+
+        self.input = QLineEdit(composer)
         self.input.setPlaceholderText("输入…")
-        self.input.setStyleSheet(theme.INPUT_QSS)
-        self.input.setMinimumHeight(46)
+        self.input.setStyleSheet("background: transparent; border: none;")
+        self.input.setMinimumHeight(38)
         self.input.returnPressed.connect(self._send)
         self.input.installEventFilter(self)
 
-        self.send_btn = QPushButton("发送", self)
+        self.send_btn = QPushButton("发送", composer)
         self.send_btn.setStyleSheet(theme.SEND_BUTTON_QSS)
-        self.send_btn.setMinimumHeight(46)
+        self.send_btn.setFixedHeight(38)
+        self.send_btn.setMinimumWidth(72)
         self.send_btn.clicked.connect(self._on_send_clicked)
 
-        self.voice_btn = QPushButton("语音", self)
+        self.voice_btn = QPushButton("语音", composer)
         self.voice_btn.setCursor(Qt.PointingHandCursor)
-        self.voice_btn.setStyleSheet(theme.VOICE_BUTTON_QSS)
-        self.voice_btn.setMinimumHeight(46)
-        self.voice_btn.setFixedWidth(72)
+        self.voice_btn.setStyleSheet(theme.GHOST_BUTTON_QSS)
+        self.voice_btn.setFixedHeight(38)
+        self.voice_btn.setFixedWidth(64)
         self.voice_btn.setToolTip("点一下开始说，说完停一下自动结束（空格 / Ctrl+Space）")
         self.voice_btn.clicked.connect(self._on_voice)
 
         # 上次有没做完的活时才出现：点了从断点继续，不用重讲一遍需求
-        self.resume_btn = QPushButton("继续", self)
+        self.resume_btn = QPushButton("继续", composer)
         self.resume_btn.setCursor(Qt.PointingHandCursor)
-        self.resume_btn.setStyleSheet(theme.VOICE_BUTTON_QSS)
-        self.resume_btn.setMinimumHeight(46)
-        self.resume_btn.setFixedWidth(64)
+        self.resume_btn.setStyleSheet(theme.GHOST_BUTTON_QSS)
+        self.resume_btn.setFixedHeight(38)
+        self.resume_btn.setFixedWidth(58)
         self.resume_btn.setVisible(False)
         self.resume_btn.setToolTip("接着上次没做完的任务继续（Ctrl+R），右键看断点列表")
         self.resume_btn.clicked.connect(lambda _checked=False: self._resume_task())
@@ -865,10 +894,15 @@ class ChatWindow(QWidget):
             lambda _pos: self._open_resume_menu()
         )
 
-        row.addWidget(self.input, 1)
-        row.addWidget(self.resume_btn)
-        row.addWidget(self.voice_btn)
-        row.addWidget(self.send_btn)
+        inner.addWidget(self.input, 1)
+        inner.addWidget(self.resume_btn)
+        inner.addWidget(self.voice_btn)
+        inner.addWidget(self.send_btn)
+
+        row = QHBoxLayout()
+        row.setContentsMargins(SIDE, 12, SIDE, 24)
+        row.setSpacing(0)
+        row.addWidget(composer)
         return row
 
     # ---------- 接线 ----------
@@ -1957,7 +1991,11 @@ class ChatWindow(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         rect = self.rect().adjusted(1, 1, -1, -1)
-        painter.setBrush(QColor(theme.BG))
+        # 上下微渐变：纯色大窗口会显得"贴纸一样平"，一档很浅的渐变就有纵深了
+        gradient = QLinearGradient(0, 0, 0, self.height())
+        gradient.setColorAt(0.0, QColor(theme.BG_TOP))
+        gradient.setColorAt(1.0, QColor(theme.BG_BOTTOM))
+        painter.setBrush(gradient)
         painter.setPen(QPen(QColor(theme.LINE), 1))
         painter.drawRoundedRect(rect, 18, 18)
 

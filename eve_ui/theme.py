@@ -9,6 +9,8 @@ v2 重构（0.29.0）：
 from __future__ import annotations
 
 BG = "#0A0C11"
+BG_TOP = "#0E121A"      # 窗口顶部的微亮，给背景一点纵深
+BG_BOTTOM = "#080A0E"
 PANEL = "#14171E"
 BUBBLE = "#1B202A"
 LINE = "#272D39"
@@ -137,8 +139,8 @@ QPushButton:hover {{ color: {TEXT0}; border-color: #3A4350; }}
 
 PERM_CHIP_ON_QSS = f"""QPushButton {{
     color: {WARN};
-    background: rgba(242, 185, 92, 0.12);
-    border: 1px solid {WARN};
+    background: rgba(242, 185, 92, 0.10);
+    border: 1px solid rgba(242, 185, 92, 0.55);
     border-radius: 999px;
     padding: 0 12px;
     font-family: {FONT_STACK};
@@ -203,6 +205,50 @@ QPushButton {{
 QPushButton:hover {{
     color: {TEXT0};
     border-color: {ACCENT};
+}}
+QPushButton:disabled {{
+    color: {TEXT2};
+}}
+"""
+
+# 输入区：整块合成式容器。里面输入框不再画自己的边框，
+# 这样"输入 + 语音 + 发送"读起来是一个控件，而不是四个并排的方块。
+COMPOSER_QSS = f"""
+QFrame#composer {{
+    background: {PANEL};
+    border: 1px solid {LINE};
+    border-radius: 18px;
+}}
+QFrame#composer QLineEdit {{
+    background: transparent;
+    border: none;
+    padding: 4px 8px;
+    color: {TEXT0};
+    font-family: {FONT_STACK};
+    font-size: 14px;
+    selection-background-color: {ACCENT};
+    selection-color: {BG};
+}}
+QFrame#composer QLineEdit:disabled {{
+    color: {TEXT2};
+}}
+"""
+
+# composer 里的次要按钮（语音 / 继续）：平时是幽灵按钮，悬浮才浮出来
+GHOST_BUTTON_QSS = f"""
+QPushButton {{
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    color: {TEXT1};
+    font-family: {FONT_STACK};
+    font-size: 12px;
+    padding: 0 12px;
+}}
+QPushButton:hover {{
+    background: {BUBBLE};
+    border-color: {LINE};
+    color: {TEXT0};
 }}
 QPushButton:disabled {{
     color: {TEXT2};

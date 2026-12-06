@@ -167,7 +167,8 @@ class MobiusWidget(QWidget):
             d = (depth - lo) / span
             delta = ((u - self._phase + math.pi) % two_pi) - math.pi
             highlight = math.exp(-(delta * delta) / 0.22)
-            shade = min(1.0, (0.28 + 0.40 * d + 0.80 * highlight) * brightness)
+            # 底子抬亮一档：太暗的带子会读成"一块深色圆盘"，看不出是丝带
+            shade = min(1.0, (0.46 + 0.38 * d + 0.70 * highlight) * brightness)
 
             r = int(theme.ACCENT_RGB[0] * (1 - 0.30 * d) + theme.VIOLET_RGB[0] * 0.30 * d)
             g = int(theme.ACCENT_RGB[1] * (1 - 0.10 * d) + theme.VIOLET_RGB[1] * 0.10 * d)
@@ -177,7 +178,7 @@ class MobiusWidget(QWidget):
                 min(255, int(r * shade)),
                 min(255, int(g * shade)),
                 min(255, int(b * shade)),
-                int(96 + 159 * d),
+                int(150 + 105 * d),
             )
             poly = QPolygonF([QPointF(p[0], p[1]) for p in pts])
             painter.setBrush(color)

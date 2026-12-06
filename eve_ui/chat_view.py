@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QPainter, QPen, QRadialGradient
 from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QHBoxLayout,
@@ -21,13 +21,16 @@ from PySide6.QtWidgets import (
 
 from . import theme
 
-AVATAR = 32
-MAX_BUBBLE = 560
+AVATAR = 26
+MAX_BUBBLE = 520
 STAMP_GAP = 180  # 两次消息间隔超过这个秒数，就插一条时间戳
 
 
 class Avatar(QWidget):
-    """32px 圆形头像。伊芙是青绿弧，用户是中性灰弧。"""
+    """小徽标：画成和空态莫比乌斯同源的"咬合双弧"，一眼能认出是同一个身份。
+
+    用户气泡不加头像——右侧对齐本身已经说明了是谁说的，多一个圆圈反而吵。
+    """
 
     def __init__(self, role: str, size: int = AVATAR, parent=None):
         super().__init__(parent)
@@ -38,32 +41,32 @@ class Avatar(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         rect = self.rect().adjusted(0, 0, -1, -1)
+        accent = QColor(theme.DANGER) if self._role == "system" else QColor(theme.ACCENT)
+
+        # 一枚"存在点"：外圈柔和光晕 + 中心实心点。
+        # 之前画双弧会读成"C"或加载圈，小尺寸下反而有歧义。
+        size = min(rect.width(), rect.height())
+        center = rect.center()
+        glow = QRadialGradient(center, size * 0.5)
+        glow.setColorAt(0.0, QColor(accent.red(), accent.green(), accent.blue(), 90))
+        glow.setColorAt(0.55, QColor(accent.red(), accent.green(), accent.blue(), 26))
+        glow.setColorAt(1.0, QColor(accent.red(), accent.green(), accent.blue(), 0))
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor("#151920"))
+        painter.setBrush(glow)
         painter.drawEllipse(rect)
 
-        accent = {
-            "assistant": QColor(theme.ACCENT),
-            "system": QColor(theme.DANGER),
-        }.get(self._role, QColor("#3A4350"))
-
-        # 外圈 + 中心点：比一段弧更像头像，也不至于被误读成字母 C
-        pen = QPen(accent, 1.6)
-        painter.setBrush(Qt.NoBrush)
-        painter.setPen(pen)
-        painter.drawEllipse(rect.adjusted(3, 3, -3, -3))
-
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(accent)
-        center = rect.center()
-        painter.drawEllipse(center, 3, 3)
+        core = QColor(accent)
+        core.setAlpha(235)
+        painter.setBrush(core)
+        radius = size * 0.20
+        painter.drawEllipse(center, radius, radius)
 
 
 class MessageRow(QWidget):
     def __init__(self, role: str, text: str = "", parent=None):
         super().__init__(parent)
         self.role = role
-        self.avatar = Avatar(role, AVATAR, self)
+        self.avatar = Avatar(role, AVATAR, self) if role != "user" else None
 
         self.bubble = QLabel(text, self)
         self.bubble.setWordWrap(True)
@@ -76,13 +79,13 @@ class MessageRow(QWidget):
 
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(10)
+        row.setSpacing(9)
         if role == "user":
             row.addStretch(1)
             row.addWidget(self.bubble, 0, Qt.AlignTop)
-            row.addWidget(self.avatar, 0, Qt.AlignTop)
         else:
             row.addWidget(self.avatar, 0, Qt.AlignTop)
+            row.addSpacing(2)
             row.addWidget(self.bubble, 0, Qt.AlignTop)
             row.addStretch(1)
 
@@ -157,30 +160,37 @@ def _args_preview(name: str, args: dict, limit: int = 110) -> str:
 
 
 class ToolRow(QWidget):
-    """工具调用的单行提示：居中小胶囊，执行完原地改状态。"""
+    """工具调用的单行提示：居中小胶囊，执行完原地改状态。
+
+    不换行：参数摘要太长就截断。换行会把一行提示撑成三行，反而更难扫。
+    """
 
     def __init__(self, name: str, args: dict, parent=None):
         super().__init__(parent)
-        preview = _args_preview(name, args)
+        preview = _args_preview(name, args, limit=64)
         self.name = name
         self.label = QLabel(f"⚙ {name}（{preview}）", self)
         self.label.setAlignment(Qt.AlignCenter)
-        self.label.setWordWrap(True)
+        self.label.setWordWrap(False)
         self.label.setMaximumWidth(MAX_BUBBLE)
-        self.label.setStyleSheet(
-            f"color: {theme.TEXT1}; background: {theme.PANEL};"
-            f" border: 1px solid {theme.LINE}; border-radius: 10px;"
-            f" padding: 6px 12px; font-family: {theme.FONT_STACK}; font-size: 11px;"
-        )
+        self.label.setStyleSheet(self._qss(theme.TEXT1))
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.addStretch(1)
         row.addWidget(self.label)
         row.addStretch(1)
 
+    @staticmethod
+    def _qss(color: str) -> str:
+        return (
+            f"color: {color}; background: {theme.PANEL};"
+            f" border: 1px solid {theme.LINE}; border-radius: 999px;"
+            f" padding: 6px 14px; font-family: {theme.FONT_STACK}; font-size: 11px;"
+        )
+
     def set_result(self, ok: bool, detail: str = "") -> None:
         mark = "✓" if ok else "✕"
-        color = theme.TEXT1 if ok else theme.DANGER
+        color = theme.TEXT2 if ok else theme.DANGER
         text = f"{mark} {self.name}"
         if detail:
             # 工具返回值自带 [ok]/[error] 前缀，和前面的 ✓ 重复了
@@ -189,15 +199,12 @@ class ToolRow(QWidget):
                 if clean.startswith(prefix):
                     clean = clean[len(prefix):].strip()
                     break
-            short = clean if len(clean) <= 64 else clean[:64] + "…"
+            clean = clean.replace("\n", " ")
+            short = clean if len(clean) <= 46 else clean[:46] + "…"
             if short:
                 text += f" · {short}"
         self.label.setText(text)
-        self.label.setStyleSheet(
-            f"color: {color}; background: {theme.PANEL};"
-            f" border: 1px solid {theme.LINE}; border-radius: 10px;"
-            f" padding: 6px 12px; font-family: {theme.FONT_STACK}; font-size: 11px;"
-        )
+        self.label.setStyleSheet(self._qss(color))
 
 
 class ChatView(QScrollArea):
