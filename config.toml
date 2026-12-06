@@ -4,6 +4,9 @@
 
 [app]
 default_mode = "chat"
+# true = 按用户意图自动切档（"打开记事本"进桌面档、"写周报"进工作档）；
+# 说得含糊时保持当前档不动，随时可以手动指定。
+auto_mode = true
 log_dir = "logs"
 data_dir = ".data"           # API Key 加密存放处
 model_dirs = ["models"]      # /scan 会扫描这些目录下的 *.gguf

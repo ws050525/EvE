@@ -50,14 +50,15 @@ from PySide6.QtWidgets import (
 
 from . import theme
 from .bridge import AgentBridge
-from .cards import QuickCard
+from .cards import ACTION_POOL, TIP_POOL, QuickCard, daily_pick
 from .chat_view import ChatView
-from .mobius import MobiusWidget
+from .core import ParticleCore as MobiusWidget
 from .orb import OrbWindow
 from .tasks import MAX_RUNNING, Task
 from .tts import TtsBridge
 from .voice import VoiceBridge, WakeBridge
 from eve_core.config import load_config, save_preference, save_voice_preference
+from eve_core.intent import classify_mode
 from eve_core.pricing import format_money
 from eve_core.tts import TtsSettings, list_voice_models
 from eve_core.voice import VoiceSettings, match_wake, mode_aliases, parse_mode_command
@@ -427,6 +428,12 @@ class ChatWindow(QWidget):
         self._pending_listen = False  # 唤醒应答播完后接着开麦
         self._tts_streaming = False  # 这次回复正在边生成边播
         self._mode_aliases: dict[str, str] = {}
+        self._auto_mode = True      # 按意图自动切档
+        self._pending_send: str | None = None  # 切档完成后要补发的那句话
+        try:
+            self._auto_mode = bool(load_config(config_path).auto_mode)
+        except Exception:
+            pass
 
         self._wake = None
         if self._voice_settings.kws_enabled:
@@ -852,10 +859,24 @@ class ChatWindow(QWidget):
         row.setContentsMargins(0, 26, 0, 0)
         row.setSpacing(12)
         row.addStretch(1)
-        for icon, title, note, payload in CARD_ACTIONS:
+
+        # 1) 动作卡：每天从池子里换一组，点一下直接发出去
+        self._action_cards = []
+        for icon, title, note, payload in daily_pick(ACTION_POOL, 2, "act"):
             card = QuickCard(icon, title, note, payload, cards)
             card.clicked.connect(self._use_chip)
             row.addWidget(card)
+            self._action_cards.append(card)
+
+        # 2) 知识卡：点一下换下一条，内容也是每天轮换的
+        self._tips = daily_pick(TIP_POOL, len(TIP_POOL), "tip")
+        self._tip_index = 0
+        icon, title, note = self._tips[0]
+        self._tip_card = QuickCard(icon, title, note, "", cards)
+        self._tip_card.clicked.connect(self._next_tip)
+        self._tip_card.setToolTip("点一下换一条")
+        row.addWidget(self._tip_card)
+
         row.addStretch(1)
         layout.addWidget(cards)
 
@@ -958,6 +979,22 @@ class ChatWindow(QWidget):
                 self._switch_mode(target)
             return
 
+        # 按意图自动切档：只在"这个任务还没说过话"时切，免得聊到一半被搬走
+        if self._auto_mode and not self._busy and not self._switching:
+            task = self._task
+            fresh = task is None or not task.request
+            target = classify_mode(text)
+            if fresh and target and target != self._mode and target in self._mode_set():
+                self._pending_send = text
+                self._enter_chat()
+                self.chat.add_note(
+                    f"看起来是要{self._mode_label(target)}，先切过去…"
+                )
+                self._switch_mode(target)
+                # 万一引擎迟迟不回 mode_changed，别把待发的话永远卡住
+                QTimer.singleShot(8000, self._flush_pending_send)
+                return
+
         self._enter_chat()
         self.chat.add_message("user", text)
         task = self._task
@@ -980,6 +1017,23 @@ class ChatWindow(QWidget):
         # 以前写死成只收桌面档，所以切到工作档就没球了。
         if self._mode_has_tools.get(self._mode, False):
             QTimer.singleShot(150, self._collapse_to_orb)
+
+    def _next_tip(self, _payload: str = "") -> None:
+        """知识卡点击：轮换到下一条，并做一次短暂淡入，让人看见"它变了"。"""
+        if not self._tips:
+            return
+        self._tip_index = (self._tip_index + 1) % len(self._tips)
+        icon, title, note = self._tips[self._tip_index]
+        self._tip_card.set_content(icon, title, note, "")
+        effect = QGraphicsOpacityEffect(self._tip_card)
+        self._tip_card.setGraphicsEffect(effect)
+        anim = QPropertyAnimation(effect, b"opacity", self._tip_card)
+        anim.setDuration(180)
+        anim.setStartValue(0.25)
+        anim.setEndValue(1.0)
+        anim.setEasingCurve(QEasingCurve.OutCubic)
+        anim.finished.connect(lambda: self._tip_card.setGraphicsEffect(None))
+        anim.start(QPropertyAnimation.DeleteWhenStopped)
 
     def _use_chip(self, text: str) -> None:
         if self._busy:
@@ -1202,6 +1256,21 @@ class ChatWindow(QWidget):
 
     # ---------- 档位 ----------
 
+    def _flush_pending_send(self) -> None:
+        """兜底：切档没回音时把挂起的消息放出来，顺便解除"切换中"状态。"""
+        pending, self._pending_send = self._pending_send, None
+        if not pending:
+            return
+        self._switching = False
+        self._set_status("档位切换超时，先用当前档跑")
+        self._send_text(pending)
+
+    def _mode_set(self) -> set[str]:
+        rows = self._modes or [
+            {"id": "chat"}, {"id": "desktop"}, {"id": "work"},
+        ]
+        return {row["id"] for row in rows}
+
     def _open_mode_menu(self) -> None:
         if self._busy:
             return
@@ -1247,6 +1316,10 @@ class ChatWindow(QWidget):
             self.chat.add_note(
                 f"已切换到{self._mode_label(mode)}档 · {model_id}（上下文已重置）"
             )
+        # 自动切档时挂起的那句话，现在补发
+        pending, self._pending_send = self._pending_send, None
+        if pending:
+            QTimer.singleShot(0, lambda text=pending: self._send_text(text))
 
     # ---------- 模型 ----------
 

@@ -144,6 +144,30 @@ class MessageRow(QWidget):
         self.copy_btn.setVisible(False)
         super().leaveEvent(event)
 
+    def _fit_width(self, text: str) -> None:
+        """短消息不要折行。
+
+        QLabel 算 sizeHint 时不带 QSS 的 padding，气泡拿到 106px 宽、
+        减去左右 padding 30px 只剩 76px，6 个汉字就被折成两行。
+        这里按"最长一行"的实际像素宽直接把最小宽度钉住。
+        """
+        if not text:
+            self.bubble.setMinimumWidth(0)
+            return
+        # 必须先 polish：否则量到的是默认 9pt 字体，而气泡实际按 QSS 的 14px 渲染，
+        # 量出来的宽度会偏小，短句照样折行
+        self.bubble.ensurePolished()
+        metrics = self.bubble.fontMetrics()
+        longest = max(text.split(chr(10)), key=len)
+        need = metrics.horizontalAdvance(longest) + 36  # padding 30 + 描边 2 + 余量
+        if need <= MAX_BUBBLE:
+            # 一行放得下：直接关掉自动折行，短句绝不会被拆成两行
+            self.bubble.setWordWrap(False)
+            self.bubble.setMinimumWidth(need)
+        else:
+            self.bubble.setWordWrap(True)
+            self.bubble.setMinimumWidth(0)
+
     def _copy(self) -> None:
         QGuiApplication.clipboard().setText(self._text)
         self.copy_btn.setText("已复制")
@@ -151,6 +175,7 @@ class MessageRow(QWidget):
 
     def set_text(self, text: str) -> None:
         self._text = text
+        self._fit_width(text)
         # 文本照原样显示；带网址时才转成富文本，让链接可点
         from .links import has_url, linkify
 
@@ -161,6 +186,9 @@ class MessageRow(QWidget):
             self.bubble.setTextFormat(Qt.PlainText)
             self.bubble.setText(text)
         # 让气泡按内容宽度伸展，但只增不减，避免流式时来回抖
+        # 必须先 polish：否则量到的是默认 9pt 字体，而气泡实际按 QSS 的 14px 渲染，
+        # 量出来的宽度会偏小，短句照样折行
+        self.bubble.ensurePolished()
         metrics = self.bubble.fontMetrics()
         longest = max(
             (metrics.horizontalAdvance(line) for line in text.split("\n")), default=0
