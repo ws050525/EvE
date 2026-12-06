@@ -76,7 +76,7 @@ silero_vad_model = "models/voice/silero_vad.onnx"
 # gptsovits = 微调出来的游戏原声（本地、离线，吐字不如 Edge）
 # vits      = sherpa-onnx 的 melo（兜底：吐字稳但音色不是她）
 # cosyvoice = 零样本复刻（已废弃，吐字糊）
-tts_backend = "gptsovits"
+tts_backend = "edge"
 # 300M（v1）语速正常、自带「中文女/中文男」等预置音色；
 # 0.5B（v2）音质更好但实测念得极慢（1.3 字/秒），先留着备用。
 cosy_model = "models/CosyVoice-300M-SFT"

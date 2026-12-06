@@ -916,6 +916,42 @@ gpt_ref_wav   = "models/voices/ref-cn-game.wav"
 - `uv sync --all-extras` 会尝试编译 deepspeed（Windows 上不可能）→ 去掉 extras
 - uv 会卡在缓存锁（CPU 时间 22 分钟为 0）→ 清 `%LOCALAPPDATA%\uv\cache` 下的 `*.lock`
 
+
+### 26.34 定案：Edge 做默认，IndexTTS 全删（v0.28.0）
+
+用户听完两边对比后的结论：Edge 的晓晓就够用，IndexTTS 弃用。
+
+**`tts_backend` 正式切到 `edge`**（`edge_voice = "xiaoxiao"`，语速 1.35）。
+GPT-SoVITS 保留为离线后备（`tts_backend = "gptsovits"`），权重都在。
+
+**IndexTTS-2 的实测结论（值得记下来，别再折腾）**：
+
+| 项 | 数据 |
+| --- | --- |
+| 单句合成 | **30–44 秒**（gpt 9s + s2mel 42s + bigvgan 2.5s） |
+| RTF | **7–9**（比实时慢 7 倍以上） |
+| 质量 | 很好；情感（开心/温柔）确实改变韵律；中英混排干净 |
+| 音色迁移 | 用 Edge 晓晓的音频当参考，克隆效果可用 |
+| 占用 | **19.4 GB**（venv 8.5G + 权重 10.9G） |
+
+慢的根因：s2mel 是 DiT + 25 步扩散，8GB 的 4060 Laptop 扛不住。
+**结论：交互式 TTS 不能用它**，除非换台机显卡或只做预生成。已整体删除（19.4GB）。
+
+**清理结果**：项目 26.0GB → **3.3GB**
+
+| 目录 | 占用 |
+| --- | --- |
+| `.vendor/GPT-SoVITS` | 2,621 MB（预训练 + 我们训的两套权重） |
+| `models` | 678 MB（VITS/ASR/KWS + 数据集 + 参考音频） |
+| `video` | 14 MB（用户原始素材） |
+| `.tmp` | 6 MB（只剩 Edge 试听样本） |
+
+磁盘剩余 206.8 GB。
+
+**顺带修掉的一个事故**：上一轮 `git add -A` 把 1.6GB 的模型缓存提交进了 git。
+推送前发现，`git reset --soft` 回滚、补 `.gitignore`（`checkpoints/`、`pip-*/`）、重提交。
+**教训：`git add -A` 之前先看 `git status`，特别是工程目录里跑过会下载模型的脚本之后。**
+
 ## 6. 关键决策（别推翻）
 
 1. **手动切档，不做自动路由。** 档位 = prompt + 工具集 + 默认模型。
