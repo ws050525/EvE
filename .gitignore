@@ -21,3 +21,11 @@ models/dataset*/
 
 # 试听文本与临时产物.tmp/evaltext/
 .tmp/preview/
+# 运行期下载的模型缓存（IndexTTS 的 HF 权重等，体积很大）
+checkpoints/
+# pip 在工程目录留下的临时构建环境
+pip-build-env-*/
+pip-install-*/
+pip-modern-metadata-*/
+pip-pip-egg-info-*/
+TEMP/

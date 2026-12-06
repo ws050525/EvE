@@ -522,6 +522,8 @@ class TtsSettings:
     gpt_ref_wav: str = ""
     gpt_ref_text: str = ""
     gpt_half: bool = True
+    edge_voice: str = "xiaoxiao"
+    edge_pitch: int = 0
     gpt_vits_path: str = ""
     gpt_t2s_path: str = ""
     cosy_mode: str = "auto"

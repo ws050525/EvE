@@ -16,6 +16,7 @@ from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 from eve_core.tts import PiperTts, SapiTts, TtsSettings, VoiceFx
 from eve_core.tts_cosy import CosyVoiceTts
+from eve_core.tts_edge import EdgeTts
 from eve_core.tts_gptsovits import GptSovitsTts
 
 
@@ -64,6 +65,27 @@ class TtsWorker(QObject):
             return self._backend
 
         backend_name = str(getattr(self._settings, "backend", "vits")).lower()
+
+        # Edge 神经语音：零下载、中英文都自然，但必须联网
+        if backend_name == "edge":
+            edge = EdgeTts(
+                voice=getattr(self._settings, "edge_voice", "xiaoxiao"),
+                speed=self._settings.speed,
+                pitch=int(getattr(self._settings, "edge_pitch", 0)),
+                volume=self._settings.volume,
+                fx=VoiceFx(
+                    enabled=self._settings.fx,
+                    warmth=self._settings.warmth,
+                    clarity=self._settings.clarity,
+                    deharsh=self._settings.deharsh,
+                    space=self._settings.space,
+                    compression=self._settings.compression,
+                ),
+            )
+            if edge.available:
+                self._backend = edge
+                return self._backend
+            self._edge_error = edge.error
 
         # GPT-SoVITS：吐字最清楚，参考音频同样只要几秒
         if backend_name == "gptsovits":
@@ -125,7 +147,8 @@ class TtsWorker(QObject):
             return self._backend
 
         raise RuntimeError(
-            getattr(self, "_gpt_error", "")
+            getattr(self, "_edge_error", "")
+            or getattr(self, "_gpt_error", "")
             or getattr(self, "_cosy_error", "")
             or piper.error
             or "没有可用的语音合成后端"

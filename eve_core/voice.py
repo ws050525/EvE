@@ -175,6 +175,9 @@ class VoiceSettings:
     gpt_ref_wav: str = ""
     gpt_ref_text: str = ""
     gpt_half: bool = True        # 半精度，省显存、更快
+    # Edge 神经语音（免费、需联网）：xiaoxiao / xiaoyi / en-emily-ie …
+    edge_voice: str = "xiaoxiao"
+    edge_pitch: int = 0
     gpt_vits_path: str = ""      # 微调后的 SoVITS 权重（留空用预训练）
     gpt_t2s_path: str = ""       # 微调后的 GPT 权重
     cosy_mode: str = "auto"      # auto / sft（用预置音色）/ zero_shot（复刻）

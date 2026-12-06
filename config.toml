@@ -72,7 +72,8 @@ silero_vad_model = "models/voice/silero_vad.onnx"
 # 播报。backend 二选一：
 #   vits      = sherpa-onnx VITS（快、省资源，语气平；下面 tts_model 那套）
 #   cosyvoice = CosyVoice2-0.5B（自然得多，占 2–3GB 显存，首次加载十几秒）
-# gptsovits = 微调出来的游戏原声（吐字最清楚，推荐）
+# edge      = 微软神经语音（最自然的中文女声，零下载；**需要联网**，文本会上传）
+# gptsovits = 微调出来的游戏原声（本地、离线，吐字不如 Edge）
 # vits      = sherpa-onnx 的 melo（兜底：吐字稳但音色不是她）
 # cosyvoice = 零样本复刻（已废弃，吐字糊）
 tts_backend = "gptsovits"
@@ -89,6 +90,11 @@ cosy_mode = "zero_shot"
 # 参考必须切在完整句子上：切到半个字会让模型学出"起始咔哒声"
 cosy_ref_wav = "models/voices/ref-cn-clean.wav"
 cosy_ref_text = "第一次接触新游戏的时候，提升等级，成功强化装备的时候。"
+
+# Edge 音色：xiaoxiao（温暖，默认）/ xiaoyi（年轻）/ xiaobei（东北）/ xiaoni（陕西）
+# 英文：en-emily-ie（爱尔兰，气质最像星期五）/ en-sonia-uk / en-aria-us
+edge_voice = "xiaoxiao"
+edge_pitch = 0               # Hz，正数更尖，负数更沉
 
 # GPT-SoVITS：吐字最清楚的一套（推荐用来复刻指定音色）
 # 配好这两项、把 tts_backend 改成 "gptsovits" 即可；

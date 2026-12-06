@@ -367,6 +367,8 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
         ),
         gpt_ref_text=str(voice_raw.get("gpt_ref_text", VoiceSettings.gpt_ref_text)),
         gpt_half=bool(voice_raw.get("gpt_half", VoiceSettings.gpt_half)),
+        edge_voice=str(voice_raw.get("edge_voice", VoiceSettings.edge_voice)),
+        edge_pitch=int(voice_raw.get("edge_pitch", VoiceSettings.edge_pitch)),
         gpt_vits_path=(
             str(resolve(voice_raw["gpt_vits_path"])) if voice_raw.get("gpt_vits_path") else ""
         ),

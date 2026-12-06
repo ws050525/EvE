@@ -885,6 +885,37 @@ gpt_ref_wav   = "models/voices/ref-cn-game.wav"
 教训：删文件之后一定要跑一次"真实入口"的冒烟（这里就是 `TtsWorker._pick_backend()`），
 只看 `synthesize()` 会漏掉这种"能力检查"类的失败。
 
+
+### 26.32 Edge 神经语音后端（v0.27.0）
+
+用户听完 Edge 样本觉得"晓晓这个就够"，但想在实处用起来。于是把 Edge 做成正式后端。
+
+`eve_core/tts_edge.py`：`EdgeTts`，接口和另外三个后端一致。
+- 音色表：`xiaoxiao`（默认）/ `xiaoyi` / `xiaobei`（东北）/ `xiaoni`（陕西）/
+  `en-emily-ie`（爱尔兰英语）/ `en-sonia-uk` / `en-aria-us`
+- 我们的 `tts_speed` 映射成 Edge 的 `rate="+15%"`，`volume` 映射成 `volume="+N%"`
+- 输出 24kHz mp3，用 soundfile 直接解码成 float32（libsndfile 1.1+ 能读 mp3）
+
+**实测延迟**（一句话）：2.9–6.5 秒，其中大部分是网络往返；比本地 GPT-SoVITS 慢，
+但胜在音质和零显存。
+
+**取舍要说清楚**：
+- 必须联网，文本会发到微软服务器（隐私敏感对话要留意）
+- 免费接口不支持情感风格参数（`cheerful`/`sad` 要 Azure Key），只能调语速/音高
+- 偶发 403/超时 —— 代码里带了重试（`retries=2`）
+
+切换：`tts_backend = "edge"`。
+
+### 26.33 venv 里 pip 会挂死，uv 才是对的（经验）
+
+装 IndexTTS-2 时，venv 里的 pip **任何网络安装都卡死**（连 1MB 的 setuptools 都下不动，
+`pip --version` 却瞬间返回）。同一个 venv，换 `uv pip install --python <venv>\Scripts\python.exe`
+一次装完 33 个依赖，几秒钟。
+
+另外两个坑：
+- `uv sync --all-extras` 会尝试编译 deepspeed（Windows 上不可能）→ 去掉 extras
+- uv 会卡在缓存锁（CPU 时间 22 分钟为 0）→ 清 `%LOCALAPPDATA%\uv\cache` 下的 `*.lock`
+
 ## 6. 关键决策（别推翻）
 
 1. **手动切档，不做自动路由。** 档位 = prompt + 工具集 + 默认模型。

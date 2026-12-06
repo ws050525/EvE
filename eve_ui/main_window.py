@@ -420,6 +420,8 @@ class ChatWindow(QWidget):
                 cosy_voice=getattr(voice, "cosy_voice", "中文女"),
                 gpt_ref_wav=getattr(voice, "gpt_ref_wav", ""),
                 gpt_ref_text=getattr(voice, "gpt_ref_text", ""),
+                edge_voice=getattr(voice, "edge_voice", "xiaoxiao"),
+                edge_pitch=int(getattr(voice, "edge_pitch", 0)),
                 gpt_half=bool(getattr(voice, "gpt_half", True)),
                 gpt_vits_path=getattr(voice, "gpt_vits_path", ""),
                 gpt_t2s_path=getattr(voice, "gpt_t2s_path", ""),
