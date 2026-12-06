@@ -1,34 +1,50 @@
 # EVE
 
+本地优先的个人 agent：能聊天，也能真的动手——打开软件、点按钮、搜网页、写文章、做 PPT。
+
 界面截图与交互说明见 [docs/UI.md](docs/UI.md)。
 
-本地优先的个人 agent：能聊天，也能真的动手——打开软件、点按钮、搜网页、写文章、做 PPT。
-视觉走云端多模态模型（截图直读）+ OCR / 色块 / 九宫格三层定位；任务可断点续跑，多任务之间通过共享笔记传上下文。
+![空态](docs/images/ui/01-hero-orb.png)
 
 ## 设计
 
 - **按意图自动切档**。每个档位 = 一段 system prompt + 一组工具 + 一个默认模型；
-  说话里带"打开/截图/移动文件"这类就切桌面档，带"写/整理/代码"就切工作档，
-  判不出来就保持当前档（`auto_mode = false` 可关掉，"切换到工作"仍能手动指定）。
+  说话里带「打开/截图/移动文件」这类就切桌面档，带「写/整理/代码」就切工作档，
+  判不出来就保持当前档（`auto_mode = false` 可关掉，「切换到工作」仍能手动指定）。
 - **模型是一等公民**。`[models.*]` 声明有什么，`[modes.*]` 只声明用哪个；换本地模型、换云端厂商都只是改配置。
 - **本地模型的引擎在执行时按需拉起**，动态端口，退出即释放。
 - 详细设计见 [docs/](docs/)：`design-mvp.md`（整体）、`design-ui.md`（界面）、`design-mascot.md`（形象）、`design-persona.md`（人格）。
 
-| 档位 | 默认模型 | 工具 | 定位 |
-| --- | --- | --- | --- |
-| 聊天（`chat`） | DeepSeek Flash（云端） | 无 | 闲聊、陪伴 |
-| 桌面（`desktop`） | DeepSeek Flash（云端，能看图） | 18 个（桌面 / 联网 / 计划 / 视觉定位） | 开软件、看界面、点按输入、查东西 |
-| 工作（`work`） | DeepSeek Flash（云端，能看图） | 30 个（计划/多文件/浏览器/视觉定位/共享） | 写文章、做 PPT、查资料、改代码、操作网页和软件 |
+| 档位 | 默认模型 | 工具数 | 步数上限 | 定位 |
+| --- | --- | --- | --- | --- |
+| 聊天（`chat`） | DeepSeek Flash（云端） | 0 | 12 | 闲聊、陪伴 |
+| 桌面（`desktop`） | DeepSeek Flash（云端，能看图） | 20 | 60 | 开软件、看界面、点按输入、查东西 |
+| 工作（`work`） | DeepSeek Flash（云端，能看图） | 33 | 100 | 写文章、做 PPT、查资料、改代码、操作网页和软件 |
 
 > **三个档位都走云端**（DeepSeek Flash 本身就收图）。本地 GGUF 只在
 > `[vision] backend = "local"` 时当离线后备，平时不占显存。
+
+## 界面
+
+深色、克制，尽量减少"要学"的东西：
+
+- **首页是一颗会看你的球**。眼睛跟着鼠标转，悬停变亮，点一下会眯眼笑并扩散一圈涟漪；
+  开口说话后它缩成 26px 飞进顶栏，把空间让给对话。
+- **快捷卡片每天换**。两张动作卡（点一下直接发出去）+ 一张知识卡（点一下换下一条），
+  按日期做随机种子，第二天自动换一组。
+- **状态都有反馈**：输入框聚焦时整块 composer 描边亮起；空输入时发送键是灰的；
+  悬停气泡会浮出「复制」；等待回复时三个点会呼吸；往回翻历史时右下角浮出「回到底部」。
+- **文件可以直接拖进来**，路径会自动填进输入框（含空格的路径会加引号）。
+- **多任务条**在顶栏下面，当前任务用主色标，琥珀色只留给「完全权限」这种警示状态。
+
+更多截图：[docs/UI.md](docs/UI.md)。
 
 ## 多任务并行
 
 顶栏的 **＋**（或 `Ctrl+T`）开一个新任务；任务超过一个时，顶栏下面会出现任务条：
 
 ```
-● 1. 做一套 AI 报告   ✓ 2. 查一下显卡价格   ○ 3. 新任务
+○ 1. 做一套 AI 报告   ✓ 2. 查一下显卡价格   ○ 3. 新任务
 ```
 
 - 每个任务有自己的 **Agent 线程、对话上下文、计划清单、花费账本**，互不干扰。
@@ -58,6 +74,7 @@ DeepSeek Flash 是多模态的（`/v1/models` 里 `input_modalities: ["text","im
 | 工具 | 作用 |
 | --- | --- |
 | `screen_read(question)` | 截**活动窗口** → 直接问模型（"现在是什么界面""光标进输入框了吗"） |
+| `ui_find(target)` | 三层定位：OCR → 色块 → 九宫格粗定位 |
 | `screen_locate(target)` | 九宫格**粗定位**：给一块区域 + 几个候选坐标，精度约 1/3 屏 |
 | `image_read(path, question)` | 对已有图片提问 |
 
@@ -79,14 +96,10 @@ DeepSeek Flash 是多模态的（`/v1/models` 里 `input_modalities: ["text","im
 ### 本地视觉（可选，当前未安装）
 
 默认 `backend = "cloud"`：截图直接发给主模型，快、准、不占显存。
-`models/` 里的视觉权重已经清理（2026-11-22），**平时用不到**。
+`models/` 里的视觉权重已经清理，**平时用不到**。
 
-真要用离线视觉时：
-
-1. 下回来一份 GGUF（Qwen3-VL 4B/8B 都行，需要配套 `mmproj`）；
-   权重在 2026-11-22 清理时删掉了（省 9GB），要恢复得重新下载并加回下面的配置
-2. 在 `[models.*]` 里加一条（`path` + `mmproj`）
-3. `[vision]` 改成 `backend = "local"`、`model = "<那条的 id>"`
+真要用离线视觉时：下一份 GGUF（Qwen3-VL 4B/8B 都行，需要配套 `mmproj`），
+在 `[models.*]` 里加一条，再把 `[vision] backend` 改成 `"local"`。
 
 ## 浏览器真交互
 
@@ -101,9 +114,8 @@ DeepSeek Flash 是多模态的（`/v1/models` 里 `input_modalities: ["text","im
 | `browser_wait(selector)` | 单页应用加载慢时等元素出现 |
 | `browser_screenshot()` | 存 png，给用户看或当证据 |
 | `browser_back()` / `browser_close()` | 后退 / 关掉浏览器 |
-| `browser_tabs` / `new_tab` / `switch_tab` / `close_tab` | 多标签页：查多个来源时一页一个，来回切不丢 |
 
-**不下载任何浏览器**：直接驱动本机已装的 Edge（走 CDP）。
+**不下载任何浏览器**：直接驱动本机已装的 Edge / Chrome（走 CDP）。
 默认无头；`config.toml` 的 `[browser] headless = false` 可以改成有头。
 
 ## 能干什么（复杂任务）
@@ -162,15 +174,19 @@ DeepSeek Flash 是多模态的（`/v1/models` 里 `input_modalities: ["text","im
 ## 目录结构
 
 ```
-eve_core/     核心：配置、provider、运行时、模型扫描、DPAPI 密钥、事件总线
-eve_agent/    agent 层：主循环、人格状态机、工具注册表与内置工具
-eve_ui/       界面层：theme / mobius（莫比乌斯）/ bridge（Qt 桥）/ main_window / app
+eve_core/     核心：配置、provider、运行时、模型扫描、DPAPI 密钥、计费、
+              意图判档（intent）、语音（voice/tts*）、OCR、视觉
+eve_agent/    agent 层：主循环、上下文裁剪、人格、灵魂文件、宏、断点、共享黑板
+eve_ui/       界面层：theme（配色与字号阶梯）/ cards（快捷卡片）/ orb_face（球）
+              / chat_view / bridge（Qt 桥）/ main_window / app
 eve_cli.py    命令行入口
 eve_gui.py    图形界面入口
+eve_tts.py    播报试听工具
 config.toml   模型与档位配置
 prompts/      各档位的 system prompt
 tests/        纯逻辑单元测试（不需要模型）
-docs/         设计文档与视觉稿
+tools/        数据集整理、音色训练与试听、模型下载等脚本
+docs/         设计文档、记忆报告、界面截图
 models/       本地模型文件（不入版本库）
 logs/         会话日志与引擎日志（不入版本库）
 ```
@@ -178,7 +194,17 @@ logs/         会话日志与引擎日志（不入版本库）
 ## 环境
 
 - Python 3.11：`D:\python\python.exe`（不在 PATH 里，需显式调用）
-- 无第三方依赖，只用标准库（`tomllib`、`urllib`、`ctypes`）
+- 核心只用标准库；界面与语音另需这些第三方包：
+
+| 用途 | 包 |
+| --- | --- |
+| 界面 | `PySide6` |
+| 语音采集与播放 | `sounddevice`、`soundfile`、`numpy` |
+| 识别 / 唤醒 | `sherpa-onnx` |
+| 在线播报 | `edge-tts`（首句要联网） |
+| 桌面操作 | `winsdk`（窗口与输入注入走 Win32） |
+| 视觉兜底 / OCR | `Pillow`、`opencv-python` |
+| 音色微调（可选） | `torch`、`pyworld`、`nltk` 等（GPT-SoVITS 那一套，不装也能用 Edge 播报） |
 
 ## 快速开始
 
@@ -197,10 +223,7 @@ logs/         会话日志与引擎日志（不入版本库）
 & 'D:\python\python.exe' eve_cli.py --once "你好，介绍一下你自己"
 ```
 
-界面长这样：空态居中一枚莫比乌斯，开口说话后它缩进顶栏，把空间让给对话。
-
-![空态](docs/assets/gui-empty.png)
-![对话](docs/assets/gui-chat.png)
+![对话](docs/images/ui/05-chat.png)
 
 > v0.4.2 起入口拆成 `eve_cli.py` / `eve_gui.py`，原来的 `python -m eve` 已不再可用。
 
@@ -224,33 +247,34 @@ logs/         会话日志与引擎日志（不入版本库）
 ## 配置要点
 
 ```toml
-[engines.llamacpp]
-bin = "tools/llama.cpp/llama-server.exe"
-
-[models.qwen3vl-4b]
-kind = "local_gguf"          # 本地 GGUF
-path = "models/....gguf"
-mmproj = "models/....gguf"   # 视觉投影，可省
-ctx = 8192
-ngl = 99
+[app]
+default_mode = "chat"
+auto_mode = true             # 按意图自动切档；false 就只手动切
+auto_confirm = false         # 最高权限（所有工具都不再询问）
+max_steps = 12               # 全局兜底，各档位可单独覆盖
+work_root = "."              # 文件工具与 shell_exec 的根目录，越界一律拒绝
 
 [models.deepseek-flash]
-kind = "cloud_api"           # 云端 API
+kind = "cloud_api"
 base_url = "https://api.deepseek.com/v1"
 model = "deepseek-flash"
-api_key_ref = "deepseek"     # Key 存 KeyStore 的这个 id 下，/key deepseek 或界面里配
+api_key_ref = "deepseek"     # Key 存 KeyStore 的这个 id 下
 ctx = 131072
 price_in = 2.0               # 元 / 百万 tokens（未命中缓存）
 price_out = 8.0
-price_cached_in = 0.2        # 命中缓存
+price_cached_in = 0.2
 
-[modes.chat]
-model = "qwen3vl-4b"         # 档位只绑模型 id，不绑类型
+[modes.desktop]
+model = "deepseek-flash"
+max_steps = 60
 
-[app]
-context_tokens = 0           # 0 = 按窗口自动
-max_steps = 12
-work_root = "."              # work 档文件工具的根目录
+[modes.work]
+model = "deepseek-flash"
+max_steps = 100
+context_tokens = 24000       # 云端按 token 计费，给足但别放飞
+
+[browser]
+headless = true              # 需要人工登录时改 false
 ```
 
 ## 语音
@@ -268,94 +292,58 @@ work_root = "."              # work 档文件工具的根目录
   没下载时自动回退 paraformer-small。CPU 上约 0.19 秒 / 5.6 秒音频。
 - **唤醒**：sherpa-onnx KWS，拼音建模（「伊芙」= `y ī f ú`），**必须按 100ms 分块喂**，
   整段一次性喂进去检测不到（踩过）。
-- **断句**：双门限（开口高门限 / 续说低门限）+ 静音计时，可单测；
-  嘈杂环境可以把 `vad_engine` 换成 `silero`（模型断句）。
-- **播报**：回复会念出来（离线 VITS 中文女声）。念之前先洗文本：去 markdown、
-  代码块、颜文字。整段只开一路音频流，前后垫静音，句间留 70ms 换气；
-  回复是边生成边念的，不等整段说完。播报期间暂停唤醒，防止把自己的声音当成唤醒词。
-  菜单里可以随时关掉；模型不在时自动退回 Windows 自带音色。
-- **音色**：默认 `vits-melo-tts-zh_en`，后处理是"柔和优先"
-  （4.5kHz 以上压 22%，轻压缩）——`config.toml` 里五个 `tts_fx_*` 旋钮可调，
-  `tools/tts_preview.py` 能渲染多组参数对比试听。
-- 全程离线，音频不出本机。`[voice] kws_enabled = false` 可关掉常听，
-  `tts_enabled = false` 可关掉播报。
+- **断句**：双门限（开口高门限 / 续说低门限）+ 静音计时，可单测。
+- **播报**：回复会念出来，按句切分（每句 ≤34 字）、句间留 70ms 换气，
+  播报期间暂停唤醒，防止把自己的声音当成唤醒词。
 
-实测：合成语音「伊芙」「伊芙，打开记事本」都能唤醒；「今天天气不错」「打开微信」不误触。
-ASR 会把「伊芙」听成「衣服」，所以唤醒词变体里收了它。
+### 播报后端
 
-模型放在 `models/voice/`（不进版本库），首次使用按下表下载解压：
+`tts_backend` 一行切换，失败会按顺序回退：
 
-| 用途 | 模型 |
-| --- | --- |
-| 识别 | `sherpa-onnx-paraformer-zh-small-2024-03-09`（78 MB） |
-| 唤醒 | `sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01`（33 MB） |
-| 播报 | `vits-melo-tts-zh_en`（170 MB，44.1 kHz 自然播报女声） |
+| 后端 | 音色来源 | 联网 | 说明 |
+| --- | --- | --- | --- |
+| `edge`（默认） | 微软神经语音 | **要联网** | 中英文都自然；晓晓/晓伊等中文女声，英文可选爱尔兰 Emily |
+| `gptsovits` | 我们自己微调的游戏原声 | 不联网 | 音色最贴角色，但英文和混排偏弱；约 3 秒/句 |
+| `cosyvoice` | 零样本复刻 | 不联网 | 给 3–10 秒参考音频就能复刻，吐字比上面差 |
+| `vits` | sherpa-onnx 本地小模型 | 不联网 | 兜底，稳但不像"她" |
+| `sapi` | Windows 自带 | 不联网 | 最后一档，机械感明显 |
 
-### 换音色
+**隐私要说清楚**：`edge` 会把每句回复的文本发到微软服务器；
+介意就把 `tts_backend` 换成 `gptsovits` 或 `vits`，那几档全程本机。
 
-界面上**点顶栏的模型名 → 「选择音色…」**，列表里挑一个点「试听」，
-满意点「使用」。选过的会记在 `.data/voice.json`，重启还是它（不动 `config.toml`）。
-
-| 音色 | 风格 | 采样率 |
-| --- | --- | --- |
-| `vits-melo-tts-zh_en` | Melo，自然播报腔（默认） | 44.1 kHz |
-| `vits-zh-hf-fanchen-C` | 播音腔，端正 | 16 kHz |
-| `vits-zh-aishell3` | 174 个说话人，但只有 8 kHz，电话音 | 8 kHz |
-
-合成之后还有一层**「AI 音色」后处理**（`tts_fx = true`）：轻压缩收窄音量起伏、
-中高频提亮让咬字更清楚、一点短混响给你"贴耳"的空间感。
-科幻片里那种 AI 助手质感，很大一部分来自这层处理而不是嗓门本身。
-关掉就是干声：`eve_tts.py --no-fx`。
-
-播报是**逐句流式**的：回复按句切开（每句 ≤34 字），第一句合完就出声，
-后面几句在这句播完前已经合成好。整段合成再播的话，65 字要先干等 3.6 秒。
-
-| 指标 | 改前 | 改后 |
-| --- | --- | --- |
-| 首声延迟（长回复） | 3.6 秒 | 约 1.5 秒 |
-| 语速 | 5.9 字/秒 | 7.0 字/秒（`tts_speed = 1.12`） |
-
-下新的（镜像可用，直连 GitHub 会超时）：
-
-```powershell
-$name = 'vits-zh-hf-theresa'
-curl.exe -L -o "models\voice\$name.tar.bz2" "https://ghproxy.net/https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$name.tar.bz2"
-tar.exe -xjf "models\voice\$name.tar.bz2" -C models\voice
-```
-
-### 微调播报
-
-参数都在 `config.toml` 的 `[voice]` 里，改完重启界面即可：
-
-| 参数 | 作用 | 参考范围 |
-| --- | --- | --- |
-| `tts_speed` | 语速 | 0.5–2.0，1.0 正常 |
-| `tts_volume` | 音量 | 0–1.5 |
-| `tts_noise_scale` | 语气起伏 | 0.5–0.9；调大更有感情，超过 0.9 容易沙哑 |
-| `tts_noise_scale_w` | 停顿随机性 | 0.6–1.0；太小像念稿，太大节奏乱 |
-| `tts_speaker` | 音色编号 | 多人模型才有意义 |
-| `tts_model` | 换音色 | 指向 `models/voice/` 下的 `vits-*` 目录 |
-
-不想开界面试参数，用试听工具直接听：
+试听与选音色：
 
 ```powershell
 # 用配置里的参数念一句
 & 'D:\python\python.exe' eve_tts.py
 
-# 临时改参数试
-& 'D:\python\python.exe' eve_tts.py "你好，我是伊芙" --speed 1.15 --noise 0.8
+# 指定后端试听
+& 'D:\python\python.exe' eve_tts.py --backend edge
 
 # 存成 wav 反复对比
 & 'D:\python\python.exe' eve_tts.py "你好" --save sample.wav --no-play
 
-# 看看有哪些音色
+# 五个后端各自能不能用、为什么不能用
 & 'D:\python\python.exe' eve_tts.py --list
 ```
 
-念之前的文本清洗在 `eve_core/tts.py: clean_for_speech()`：
-`MAX_SPEECH_CHARS = 220` 控播报长度，几个正则是去 markdown / 代码块 / 颜文字 / 列表符号。
+### 音色与语速
 
-`config.toml` 里 `[voice]` 段配置模型路径、唤醒词、静音时长。
+| 参数 | 作用 |
+| --- | --- |
+| `tts_backend` | 选后端（见上表） |
+| `edge_voice` | Edge 音色：`xiaoxiao`（默认）/ `xiaoyi` / `xiaobei`（东北）/ `en-emily-ie` |
+| `gpt_vits_path` / `gpt_t2s_path` | GPT-SoVITS 微调权重；`gpt_ref_wav` / `gpt_ref_text` 是参考音频与它的原话 |
+| `tts_speed` | 语速（当前 1.35） |
+| `tts_fx_*` | 音色后处理：轻压缩 / 提亮 / 柔化 / 短混响 |
+
+训练自己的音色走 `tools/`：`build_dataset.py`（整理录音）→ `prepare_ref.py`（切参考音频）
+→ `train_voice.py`（预处理 + 训练）→ `export_sovits.py`（导出推理权重）
+→ `eval_voice.py`（四语种试听对比）。
+
+念之前的文本清洗在 `eve_core/tts.py: clean_for_speech()`：
+去 markdown / 代码块 / 颜文字 / 文件名，网址按「三w点baidu点com」念，
+数字按上下文语种转读法（`eve_core/numbers.py`）。
 
 ## 工作模式
 
@@ -381,32 +369,27 @@ tar.exe -xjf "models\voice\$name.tar.bz2" -C models\voice
 2 步，10813 tokens，¥0.017
 ```
 
-### 最高权限
-
-模型菜单里「最高权限」打开后，**读写文件、跑命令都不再弹确认**（含高风险工具）。
-也可以写进配置常开：
-
-```toml
-[app]
-auto_confirm = true
-```
-
-默认是关的。打开后它就真的能连续干活了，代价是你不再逐条把关——建议只在
-自己的机器、明确知道它在做什么的时候开。
-
-
 ## 测试
 
+纯逻辑与集成测试，不需要模型、不联网：
+
 ```powershell
-# 纯逻辑与集成测试，不需要模型、不联网（7 个文件 / 106 项）
-& 'D:\python\python.exe' tests\test_persona.py
-& 'D:\python\python.exe' tests\test_context.py      # 上下文裁剪与摘要
-& 'D:\python\python.exe' tests\test_workspace.py    # fs_* / shell_exec 的边界
-& 'D:\python\python.exe' tests\test_cost.py         # 计费与用量账本
-& 'D:\python\python.exe' tests\test_apps.py         # 开始菜单索引与启动
-& 'D:\python\python.exe' tests\test_voice.py        # 唤醒词与断句
-& 'D:\python\python.exe' tests\test_agent_loop.py   # 真配置 + 桩模型的主循环
+# 21 个文件 / 289 项
+Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.FullName }
 ```
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `test_agent_loop` | 真配置 + 桩模型的主循环、工具调用与步数上限 |
+| `test_context` | 上下文裁剪与摘要 |
+| `test_workspace` | `fs_*` / `shell_exec` 的边界 |
+| `test_cost` / `test_numbers` | 计费账本；数字转中文/英文读法 |
+| `test_persona` / `test_soul` / `test_macros` | 人格状态机、灵魂文件、语义动作回放 |
+| `test_voice` | 唤醒词、断句、各 TTS 后端接口齐备 |
+| `test_intent` | 意图判档的边界（问句 vs 祈使、打平怎么办） |
+| `test_browser` / `test_vision` / `test_ocr` | 浏览器工具、视觉定位、OCR |
+| `test_checkpoint` / `test_project` / `test_shared` / `test_planning` | 断点、多文件资料、共享黑板、计划 |
+| `test_office` / `test_apps` / `test_links` / `test_dataset` | 文档生成、开始菜单、链接识别、数据集整理 |
 
 ## 状态
 
@@ -417,10 +400,10 @@ auto_confirm = true
 - [x] v0.4.1 修复：窗口标题异步变化导致的定位失败
 - [x] v0.4.2 结构重构：按功能拆成 `eve_core` / `eve_agent` / `eve_ui`
 - [x] v0.4.3 事件通道 + 人格状态机：事件总线、抗议分级、颜文字节流、单元测试
-- [x] v0.5.0 主窗口：PySide6 无边框窗口、参数化莫比乌斯、事件驱动状态、agent 跑在子线程
+- [x] v0.5.0 主窗口：PySide6 无边框窗口、参数化形象、事件驱动状态、agent 跑在子线程
 - [x] v0.5.1 流式输出：provider 支持 SSE，逐段渲染；空态加建议入口、加大留白限制行长
 - [x] v0.5.2 聊天结构：头像 + 左右气泡 + 时间戳 + 进入动效 + 顶栏状态点
-- [x] v0.5.3 空态到对话的过渡：莫比乌斯飞入顶栏 + 交叉淡入
+- [x] v0.5.3 空态到对话的过渡：形象飞入顶栏 + 交叉淡入
 - [x] v0.5.4 agent 接线：档位切换菜单、工具确认弹窗、工具调用可视化
 - [x] v0.5.5 悬浮球：玻璃球 + 光点眼 + 气泡汇报；agent 模式自动收起主窗
 - [x] v0.5.6 联网工具：web_search（Bing RSS）与 http_get（正文抽取）
@@ -428,17 +411,17 @@ auto_confirm = true
 - [x] v0.5.8 开始菜单：`app_launch` 走 `Get-StartApps`（本机 335 条），支持中文名；新增 `app_list`
 - [x] v0.5.9 许可气泡：工具确认改为界面内卡片 / 悬浮球气泡；`app_launch(file=)` 直接开文件；`key_type(save=)`；修复长参数被 `max_tokens` 截断
 - [x] v0.5.10 模型面板：顶栏点模型名切模型（带单价）、`ctx` 胶囊调预算与步数、界面内配置 API Key；`work` 档默认改 DeepSeek Flash
-- [x] v0.6.0 语音输入：麦克风采集 + 静音断句 + sherpa-onnx 离线识别 + 文本级唤醒词「伊芙」（语音按钮 / Ctrl+Space）
-- [x] v0.6.1 常听唤醒 + 语音切档：说「伊芙」直接进录音；空格键也能说话；三个档位显示为聊天 / 桌面 / 工作；说「切换到工作」直接切档
-- [x] v0.6.2 语音播报：离线 VITS 女声（22.05 kHz），念之前洗文本；播报时暂停唤醒防自激；菜单可一键静音
+- [x] v0.6.0 语音输入：麦克风采集 + 静音断句 + sherpa-onnx 离线识别 + 文本级唤醒词「伊芙」
+- [x] v0.6.1 常听唤醒 + 语音切档：说「伊芙」直接进录音；空格键也能说话；三个档位显示为聊天 / 桌面 / 工作
+- [x] v0.6.2 语音播报：离线 VITS 女声（22.05 kHz），念之前洗文本；播报时暂停唤醒防自激
 - [x] v0.6.3 播报可调：音量 / 语气起伏 / 停顿随机性进配置；`eve_tts.py` 命令行试听
-- [x] v0.6.4 音色可选：界面里「选择音色」试听切换，选择记到 `.data/voice.json`；内置四个女声
-- [x] v0.6.5 更自然的女声 + AI 音色处理：新增 melo（44.1 kHz）并设为默认；合成后加轻压缩 / 提亮 / 短混响；输出响度归一
-- [x] v0.6.6 播报提速：改成逐句流式（首声 3.6s → 1.5s），默认语速 1.12（5.9 → 7.0 字/秒）
-- [x] v0.6.7 工作模式能出成品：新增 `office_write`（直接生成 pptx/docx/xlsx）；播报改成按分句切（不再说半句）+ 首尾淡入淡出；新增最高权限开关
+- [x] v0.6.4 音色可选：界面里「选择音色」试听切换，选择记到 `.data/voice.json`
+- [x] v0.6.5 更自然的女声 + AI 音色处理：新增 melo（44.1 kHz）并设为默认；轻压缩 / 提亮 / 短混响
+- [x] v0.6.6 播报提速：改成逐句流式（首声 3.6s → 1.5s），默认语速 1.12
+- [x] v0.6.7 工作模式能出成品：新增 `office_write`；播报按分句切 + 首尾淡入淡出；最高权限开关
 - [x] v0.6.8 稳定性：工作档也收悬浮球，语音阈值进配置
-- [x] v0.6.9 播报改一路音频流（头尾不再被设备吞掉）；识别换 SenseVoice + 双门限 VAD
-- [x] v0.6.10 声音不再发硬：后处理从「提亮优先」改成「柔和优先」，语速 1.12→1.05
+- [x] v0.6.9 播报改一路音频流；识别换 SenseVoice + 双门限 VAD
+- [x] v0.6.10 声音不再发硬：后处理改成「柔和优先」
 - [x] v0.7.0 能接复杂任务：`todo_write` 列计划、联网查证、长文分块写、`office_write` 出 PPT/表格、随时停止
 - [x] v0.7.1 断点续跑 + 多文件资料（`checkpoint.py`、`project_init` / `project_status`）
 - [x] v0.8.0 浏览器真交互（驱动本机 Edge，零下载）+ 多任务并行（最多 3 个）+ 断点列表
@@ -449,9 +432,24 @@ auto_confirm = true
 - [x] v0.10.2 接 UI-TARS-1.5-7B，模型完整性检查（半截文件不会被误用）
 - [x] v0.10.3 模型下载走魔搭源，加 `tools/model_progress.py` 看进度
 - [x] v0.11.0 UI-TARS 真正跑通（`--image-max-tokens` 是关键）；修截图缩放导致坐标偏小的老 bug
-- [x] v0.12.0 视觉改走云端（DeepSeek Flash 本来就收图）+ 九宫格粗定位 + 步数提到 60/100 + 鬼打墙熔断
+- [x] v0.12.0 视觉改走云端 + 九宫格粗定位 + 步数提到 60/100 + 鬼打墙熔断
 - [x] v0.12.1 截图锁定「正在操作的窗口」，修掉窗口漂移
 - [x] v0.13.0 `ui_find` 三层定位（OCR → 色块 → 九宫格），截图前临时置顶避开遮挡
+- [x] v0.14.0 语义动作记忆：做过的操作存成宏，下次直接回放（`macro_save`）
+- [x] v0.15.0 灵魂文件：长期偏好 + 简写约定，人格提示词重写
+- [x] v0.16–v0.18 音色后端：CosyVoice 零样本复刻跑通、流式喂音频、音色特征只算一次（RTF 1.58 → 0.76）
+- [x] v0.19.0 播报细节：修掉句首杂音、数字与网址转读法、缺麦克风自动重试
+- [x] v0.20.0 聊天里的网址变成可点击链接，播报时点也念出来
+- [x] v0.22.0 换回 VITS，数字按语种念
+- [x] v0.23.0 `build_dataset`：把零散录音整理成训练数据集
+- [x] v0.24–v0.26 GPT-SoVITS v2 部署 + 微调：CN/JP 两版参考、281 条混合训练、四语种试听，语速定到 1.35
+- [x] v0.27.0 新增 Edge 神经语音后端（免费、需联网、中英文都自然）
+- [x] v0.28.0 默认音色切到 Edge（晓晓）；IndexTTS-2 实测 RTF 7–9，弃用并删除
+- [x] v0.29–v0.35 界面重构：冷调配色、字号阶梯、渐变纵深、合成式输入区、快捷卡片、
+      消息悬停复制、等待跳动点、回到底部、拖文件进窗口、悬浮球重做
+- [x] v0.37.0 主页改粒子星网核心 + 卡片每日轮换 + **按意图自动切档**（`eve_core/intent.py`）
+- [x] v0.38.0 首页换成会看人的伊芙球：眼神跟随鼠标、悬停变亮、点击眯眼笑 + 涟漪
+- [x] v0.38.1 界面截图入库（`docs/images/ui` + `docs/UI.md`），README 对齐现状
 - [ ] 下一步：把每次操作的步数压下来（记「语义动作」而不是坐标，回放时用 `ui_find` 重定位）
 - [ ] 打包：PyInstaller spec + 首次运行向导
 

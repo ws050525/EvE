@@ -19,7 +19,86 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from eve_core.config import load_config
-from eve_core.tts import PiperTts, VoiceFx
+from eve_core.tts import PiperTts, SapiTts, VoiceFx
+
+
+BACKENDS = ("edge", "gptsovits", "cosyvoice", "vits", "sapi")
+
+
+def build_backend(name: str, voice, fx):
+    """按名字造一个播报后端。返回 (引擎, 错误说明)。"""
+    if name == "edge":
+        from eve_core.tts_edge import EdgeTts
+
+        engine = EdgeTts(
+            voice=getattr(voice, "edge_voice", "xiaoxiao"),
+            speed=voice.tts_speed,
+            volume=voice.tts_volume,
+            pitch=int(getattr(voice, "edge_pitch", 0)),
+            fx=fx,
+        )
+        return engine, ("" if engine.available else engine.error)
+
+    if name == "gptsovits":
+        from eve_core.tts_gptsovits import GptSovitsTts
+
+        engine = GptSovitsTts(
+            ref_wav=voice.gpt_ref_wav,
+            ref_text=voice.gpt_ref_text,
+            speed=voice.tts_speed,
+            half=voice.gpt_half,
+            vits_path=voice.gpt_vits_path,
+            t2s_path=voice.gpt_t2s_path,
+            fx=fx,
+        )
+        return engine, ("" if engine.available else engine.error)
+
+    if name == "cosyvoice":
+        from eve_core.tts_cosy import CosyVoiceTts
+
+        engine = CosyVoiceTts(
+            model_dir=voice.cosy_model,
+            speed=voice.tts_speed,
+            speaker=voice.cosy_voice,
+            ref_wav=voice.cosy_ref_wav,
+            ref_text=voice.cosy_ref_text,
+            mode=voice.cosy_mode,
+            volume=voice.tts_volume,
+            fx=fx,
+        )
+        return engine, ("" if engine.available else engine.error)
+
+    if name == "sapi":
+        engine = SapiTts(speed=voice.tts_speed)
+        return engine, ("" if engine.available else engine.error)
+
+    engine = PiperTts(
+        voice.tts_model,
+        speed=voice.tts_speed,
+        speaker=voice.tts_speaker,
+        volume=voice.tts_volume,
+        noise_scale=voice.tts_noise_scale,
+        noise_scale_w=voice.tts_noise_scale_w,
+        fx=fx,
+    )
+    return engine, ("" if engine.available else engine.error)
+
+
+def list_backends(voice) -> int:
+    """列出五个后端各自能不能用，以及为什么不能用。"""
+    print("播报后端：")
+    for name in BACKENDS:
+        mark = "→" if name == voice.tts_backend else " "
+        engine, error = build_backend(name, voice, VoiceFx(enabled=False))
+        state = "可用" if not error else f"不可用（{error[:60]}）"
+        extra = ""
+        if name == "edge":
+            extra = f"  音色 {getattr(voice, 'edge_voice', '?')}"
+        elif name == "gptsovits":
+            extra = f"  参考音频 {Path(voice.gpt_ref_wav).name if voice.gpt_ref_wav else '（未配置）'}"
+        print(f" {mark} {name:10s} {state}{extra}")
+    print(f"\n配置里当前用的是：{voice.tts_backend}（→ 标记的那一行）")
+    return 0
 
 
 def list_models(root: Path) -> int:
@@ -82,11 +161,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="压缩 0–1，大了压扁、发硬")
     parser.add_argument("--save", help="保存成 wav")
     parser.add_argument("--no-play", action="store_true", help="只合成不播放")
-    parser.add_argument("--list", action="store_true", help="列出可用模型")
+    parser.add_argument("--backend", choices=BACKENDS, default=voice.tts_backend,
+                        help=f"播报后端，默认 {voice.tts_backend}")
+    parser.add_argument("--list", action="store_true", help="列出五个后端是否可用")
     args = parser.parse_args(argv)
 
     if args.list:
-        return list_models(cfg.root)
+        return list_backends(voice)
 
     fx = VoiceFx(
         enabled=args.fx,
@@ -96,21 +177,25 @@ def main(argv: list[str] | None = None) -> int:
         space=max(0.0, min(0.3, args.space)),
         compression=max(0.0, min(1.0, args.compression)),
     )
-    tts = PiperTts(
-        args.model,
-        speed=args.speed,
-        speaker=args.speaker,
-        volume=args.volume,
-        noise_scale=args.noise,
-        noise_scale_w=args.noise_w,
-        fx=fx,
-    )
-    if not tts.available:
-        print(f"不可用：{tts.error}")
+    # 显式给了 --model 就用它（只在 vits 后端有意义），否则按后端配置造
+    engine, error = build_backend(args.backend, voice, fx)
+    if args.backend == "vits" and args.model != voice.tts_model:
+        engine = PiperTts(
+            args.model,
+            speed=args.speed,
+            speaker=args.speaker,
+            volume=args.volume,
+            noise_scale=args.noise,
+            noise_scale_w=args.noise_w,
+            fx=fx,
+        )
+        error = "" if engine.available else engine.error
+    if error:
+        print(f"不可用：{error}")
         return 2
+    tts = engine
 
-    print(f"模型 {Path(args.model).name}  语速 {tts.speed}  音量 {tts.volume}  "
-          f"起伏 {tts.noise_scale}  停顿 {tts.noise_scale_w}  说话人 {tts.speaker}  "
+    print(f"后端 {args.backend}  语速 {voice.tts_speed}  音量 {voice.tts_volume}  "
           f"后处理 {'开' if fx.enabled else '关'}"
           + (f"（厚度 {fx.warmth} 提亮 {fx.clarity} 柔化 {fx.deharsh} "
              f"空间 {fx.space} 压缩 {fx.compression}）" if fx.enabled else ""))
