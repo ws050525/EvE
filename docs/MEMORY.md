@@ -1040,6 +1040,25 @@ GPT-SoVITS 保留为离线后备（`tts_backend = "gptsovits"`），权重都在
 PySide6 会抛 `TypeError: called with wrong argument types`（它检查真 `QEnterEvent`）。
 截图时直接手动调样式和 `setVisible(True)` 就行，别去伪造 Qt 事件。
 
+
+### 27.4 第五阶段：滚动/呼吸/许可卡片（v0.33.0）
+
+1. **回到底部按钮**：`ChatView` 里在 `viewport()` 上挂一个 34px 的圆形按钮，
+   监听 `verticalScrollBar().valueChanged`，离底部超过 40px 才浮出来；点一下回底。
+2. **状态点呼吸**：`QGraphicsOpacityEffect` + 循环 `QPropertyAnimation`（900ms，1.0↔0.28），
+   `_set_busy` 时开、闲时停并复位——否则会死在半透明状态。
+3. **许可卡片加投影**：`QGraphicsDropShadowEffect(blur 38, 黑 170, offset 0,10)`，
+   底色从 PANEL 提到 BUBBLE。之前它压在快捷卡片上完全糊在一起。
+
+**顺手修了一个既有 bug**：`app.py` 里开发用的 `EVE_DEMO_CONFIRM` 演示，
+调 `_on_confirm_required("app_launch", {...})` 少传了 `tid`，
+而真实签名是 `(tid, name, args)` —— 一用演示就 TypeError。
+这类"只在开发开关下才走到"的路径最容易烂，改签名时没跟着改。
+
+**截图验证的坑（第二次踩）**：探针里先 `_set_busy(True)` 再 `setValue(0)`，
+结果 `show_typing()` 里的 `_scroll_bottom()` 把视图又拉回底部，按钮当然不显示。
+看起来像"按钮没做出来"，其实是自己的测试脚本在和自己打架。
+
 ## 6. 关键决策（别推翻）
 
 1. **手动切档，不做自动路由。** 档位 = prompt + 工具集 + 默认模型。

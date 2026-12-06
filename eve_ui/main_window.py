@@ -182,6 +182,12 @@ class ConfirmCard(QFrame):
         self.setObjectName("ConfirmCard")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(theme.CONFIRM_CARD_QSS)
+        # 投影：许可卡片经常压在内容上，没有投影会和背后的东西糊成一片
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(38)
+        shadow.setColor(QColor(0, 0, 0, 170))
+        shadow.setOffset(0, 10)
+        self.setGraphicsEffect(shadow)
         self.hide()
 
         layout = QVBoxLayout(self)
@@ -722,6 +728,15 @@ class ChatWindow(QWidget):
         self.dot = QLabel(bar)
         self.dot.setFixedSize(8, 8)
         self._set_dot(theme.TEXT2)
+        self._dot_effect = QGraphicsOpacityEffect(self.dot)
+        self._dot_effect.setOpacity(1.0)
+        self.dot.setGraphicsEffect(self._dot_effect)
+        self._dot_anim = QPropertyAnimation(self._dot_effect, b"opacity", self)
+        self._dot_anim.setDuration(900)
+        self._dot_anim.setStartValue(1.0)
+        self._dot_anim.setEndValue(0.28)
+        self._dot_anim.setEasingCurve(QEasingCurve.InOutSine)
+        self._dot_anim.setLoopCount(-1)
         layout.addWidget(self.dot)
         layout.addSpacing(6)
 
@@ -1061,6 +1076,18 @@ class ChatWindow(QWidget):
         if self._busy:
             return
         self.send_btn.setEnabled(bool(text.strip()))
+
+    def _pulse_dot(self, on: bool) -> None:
+        """忙碌时让顶栏状态点呼吸；停下时复位，避免停在半透明的怪状态。"""
+        anim = getattr(self, "_dot_anim", None)
+        if anim is None:
+            return
+        if on:
+            if anim.state() != QPropertyAnimation.Running:
+                anim.start()
+        else:
+            anim.stop()
+            self._dot_effect.setOpacity(1.0)
 
     def _set_composer_focus(self, on: bool) -> None:
         """切换 composer 的样式表。
@@ -1562,6 +1589,7 @@ class ChatWindow(QWidget):
             return
         self._busy = busy
         self.input.setEnabled(not busy)
+        self._pulse_dot(busy)
         # 忙的时候这颗按钮变成"停止"：长任务跑到一半总得有个地方能叫停
         self.send_btn.setText("停止" if busy else "发送")
         # 忙的时候永远可点（它是"停止"）；闲的时候得看输入框有没有字

@@ -41,16 +41,18 @@ def main(argv: list[str] | None = None) -> int:
         delay = int(os.environ.get("EVE_DEMO_CONFIRM_DELAY", "3000"))
 
         def fire_confirm() -> None:
+            # 签名是 (tid, name, args)：要带上是哪个任务在请求许可
+            tid = window._active_id
             if demo_confirm == "orb":
                 window._collapse_to_orb()
                 QTimer.singleShot(
                     400,
                     lambda: window._on_confirm_required(
-                        "app_launch", {"target": "微信"}
+                        tid, "app_launch", {"target": "微信"}
                     ),
                 )
             else:
-                window._on_confirm_required("app_launch", {"target": "微信"})
+                window._on_confirm_required(tid, "app_launch", {"target": "微信"})
 
         QTimer.singleShot(delay, fire_confirm)
 

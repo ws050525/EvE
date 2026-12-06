@@ -323,6 +323,20 @@ class ChatView(QScrollArea):
         self._stream_buffer = ""
         self._typing: TypingRow | None = None
 
+        # 往回翻历史时右下角浮出"回到底部"
+        self._to_bottom = QPushButton("↓", self.viewport())
+        self._to_bottom.setCursor(Qt.PointingHandCursor)
+        self._to_bottom.setFixedSize(34, 34)
+        self._to_bottom.setStyleSheet(
+            f"QPushButton {{ background: {theme.PANEL}; border: 1px solid {theme.LINE};"
+            f" border-radius: 17px; color: {theme.TEXT1}; font-size: 15px; }}"
+            f" QPushButton:hover {{ color: {theme.TEXT0}; border-color: {theme.ACCENT}; }}"
+        )
+        self._to_bottom.setToolTip("回到底部")
+        self._to_bottom.clicked.connect(self._do_scroll)
+        self._to_bottom.hide()
+        self.verticalScrollBar().valueChanged.connect(self._update_to_bottom)
+
     # ---------- 布局辅助 ----------
 
     def _insert(self, widget: QWidget) -> None:
@@ -351,6 +365,17 @@ class ChatView(QScrollArea):
         anim.setEasingCurve(QEasingCurve.OutCubic)
         anim.finished.connect(lambda: widget.setGraphicsEffect(None))
         anim.start(QPropertyAnimation.DeleteWhenStopped)
+
+    def _update_to_bottom(self) -> None:
+        bar = self.verticalScrollBar()
+        # 差 40px 以内都算"已经在底部"，否则按钮会一直闪
+        self._to_bottom.setVisible(bar.value() < bar.maximum() - 40)
+        if self._to_bottom.isVisible():
+            self._to_bottom.raise_()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._to_bottom.move(self.width() - 34 - 18, self.height() - 34 - 16)
 
     def _scroll_bottom(self) -> None:
         QTimer.singleShot(0, self._do_scroll)

@@ -185,9 +185,9 @@ QPushButton:hover {{
 # 主窗口里的许可卡片
 CONFIRM_CARD_QSS = f"""
 QFrame#ConfirmCard {{
-    background: {PANEL};
-    border: 1px solid {LINE};
-    border-radius: 12px;
+    background: {BUBBLE};
+    border: 1px solid #333B48;
+    border-radius: 14px;
 }}
 """
 
