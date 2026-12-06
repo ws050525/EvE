@@ -372,6 +372,8 @@ class ChatWindow(QWidget):
         super().__init__()
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Window)
         self.setAttribute(Qt.WA_TranslucentBackground)
+        # 文件可以直接拖进来：路径自动填到输入框
+        self.setAcceptDrops(True)
         self.resize(960, 640)
         self.setMinimumSize(760, 540)
 
@@ -399,6 +401,7 @@ class ChatWindow(QWidget):
         self._task_seq = 0
 
         self._build()
+        self._build_drop_hint()
         self._config_path = config_path
         self.confirm_card = ConfirmCard(self)
         self.confirm_card.decided.connect(self._resolve_pending)
@@ -1076,6 +1079,77 @@ class ChatWindow(QWidget):
         if self._busy:
             return
         self.send_btn.setEnabled(bool(text.strip()))
+
+    def _build_drop_hint(self) -> None:
+        hint = QLabel("松手，把文件交给伊芙", self)
+        hint.setAlignment(Qt.AlignCenter)
+        hint.setAttribute(Qt.WA_TransparentForMouseEvents, True)  # 别挡住拖放事件
+        hint.setStyleSheet(
+            "background: #0B0E13;"
+            " border: 2px dashed rgba(94, 230, 206, 0.70); border-radius: 16px;"
+            f" color: {theme.TEXT0}; font-family: {theme.FONT_STACK}; font-size: 16px;"
+        )
+        hint.hide()
+        self._drop_hint = hint
+
+    # ---------- 拖放 ----------
+
+    def _dropped_paths(self, event) -> list[str]:
+        if not event.mimeData().hasUrls():
+            return []
+        paths = []
+        for url in event.mimeData().urls():
+            local = url.toLocalFile()
+            if local:
+                paths.append(local)
+        return paths
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802
+        if self._dropped_paths(event):
+            event.acceptProposedAction()
+            self._set_drag_state(True)
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, event) -> None:  # noqa: N802
+        self._set_drag_state(False)
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        paths = self._dropped_paths(event)
+        self._set_drag_state(False)
+        if not paths:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        # 带空格的路径要加引号，否则模型看到的是两段
+        pieces = [f'"{p}"' if " " in p else p for p in paths]
+        existing = self.input.text().strip()
+        joined = " ".join(pieces)
+        self.input.setText(f"{existing} {joined}".strip())
+        self.input.setFocus()
+        self._set_status(f"已加入 {len(paths)} 个文件，回车发送")
+
+    def _set_drag_state(self, on: bool) -> None:
+        """拖拽悬停：整窗盖一层"松手就放这儿"的提示，同时点亮 composer。
+
+        光让输入框变色不够——拖着文件时用户的视线在窗口中间，
+        提示必须出现在那儿才看得见。
+        """
+        composer = getattr(self, "_composer", None)
+        if composer is not None:
+            composer.setStyleSheet(
+                theme.COMPOSER_QSS_FOCUSED if on else theme.COMPOSER_QSS
+            )
+        hint = getattr(self, "_drop_hint", None)
+        if hint is None:
+            return
+        if on:
+            hint.setGeometry(self.rect().adjusted(22, 22, -22, -22))
+            hint.show()
+            hint.raise_()
+        else:
+            hint.hide()
 
     def _pulse_dot(self, on: bool) -> None:
         """忙碌时让顶栏状态点呼吸；停下时复位，避免停在半透明的怪状态。"""
