@@ -1085,6 +1085,26 @@ PySide6 会抛 `TypeError: called with wrong argument types`（它检查真 `QEn
 
 再往下就是个人审美偏好（配色浓淡、字号大小、留白多少），应该让用户实际用一版再定。
 
+
+### 27.7 第七阶段：补漏（v0.35.0）
+
+前面几轮都在改主窗口，这轮**把没看过的地方全部截图检查了一遍**，找到三个真问题：
+
+| 位置 | 问题 | 修法 |
+| --- | --- | --- |
+| 多任务条 | 当前任务用了 `PERM_CHIP_ON_QSS`（琥珀色），和"完全权限"警示撞车 | 新增 `TASK_CHIP_QSS` / `TASK_CHIP_ACTIVE_QSS`，当前任务用主色；琥珀只留给权限警示 |
+| API Key 对话框 | `QComboBox` 下拉按钮露出原生白色箭头方块，在深色里非常刺眼 | `QComboBox::drop-down { border:none; background:transparent }` + `::down-arrow { image:none }` |
+| 同上 | 取消/清除按钮是系统默认样式 | `DIALOG_QSS` 补 `QPushButton` 规则，统一成幽灵按钮 |
+
+**悬浮球正式重做**（之前只调过参数）：
+- 加"玻璃高光"：左上角一块极淡的白色径向渐变，球体终于有材质感
+- 双面轮廓光：左上亮弧 + 右下 20% 淡弧，读起来像个玻璃球而不是一块暗圆
+- 眼睛从椭圆改成**胶囊**（`drawRoundedRect`，圆角=半宽）
+
+**教训**：修改 `_eyes` 时把胶囊绘制放在了 happy/sleepy 分支之前，导致那些状态会
+"胶囊 + 弧线"重复画两层。重构绘制函数时一定要看清 return 位置——
+`happy` / `sleepy` 里都有 `return`，新逻辑必须放在它们之后。
+
 ## 6. 关键决策（别推翻）
 
 1. **手动切档，不做自动路由。** 档位 = prompt + 工具集 + 默认模型。

@@ -149,6 +149,31 @@ PERM_CHIP_ON_QSS = f"""QPushButton {{
 QPushButton:hover {{ color: {WARN}; border-color: {WARN}; }}
 """
 
+# 多任务条：当前任务用主色标记（琥珀只留给"完全权限"这种警示状态）
+TASK_CHIP_QSS = f"""QPushButton {{
+    color: {TEXT1};
+    background: transparent;
+    border: 1px solid {LINE};
+    border-radius: 999px;
+    padding: 0 12px;
+    font-family: {FONT_STACK};
+    font-size: 11px;
+}}
+QPushButton:hover {{ color: {TEXT0}; border-color: #3A4350; }}
+"""
+
+TASK_CHIP_ACTIVE_QSS = f"""QPushButton {{
+    color: {ACCENT};
+    background: rgba(94, 230, 206, 0.10);
+    border: 1px solid rgba(94, 230, 206, 0.55);
+    border-radius: 999px;
+    padding: 0 12px;
+    font-family: {FONT_STACK};
+    font-size: 11px;
+}}
+QPushButton:hover {{ color: {ACCENT}; border-color: {ACCENT}; }}
+"""
+
 # 许可交互的两个按钮：允许（实心强调）与拒绝（描边低调）。
 # 悬浮球气泡和主窗口卡片共用这一套，避免两处长得不一样。
 ALLOW_BUTTON_QSS = f"""
@@ -295,12 +320,32 @@ QComboBox {{
     font-family: {FONT_STACK};
     font-size: 12px;
 }}
+QComboBox::drop-down {{
+    border: none;
+    background: transparent;
+    width: 22px;
+}}
+QComboBox::down-arrow {{
+    image: none;
+    width: 0;
+    height: 0;
+}}
 QComboBox QAbstractItemView {{
     background: {PANEL};
     border: 1px solid {LINE};
     color: {TEXT0};
     selection-background-color: {BUBBLE};
 }}
+QPushButton {{
+    background: transparent;
+    border: 1px solid {LINE};
+    border-radius: 9px;
+    color: {TEXT1};
+    font-family: {FONT_STACK};
+    font-size: 12px;
+    padding: 7px 16px;
+}}
+QPushButton:hover {{ color: {TEXT0}; border-color: #3A4350; background: {BUBBLE}; }}
 """
 
 MENU_QSS = f"""

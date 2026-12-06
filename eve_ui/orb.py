@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import random
 
-from PySide6.QtCore import QPoint, QRect, QTimer, Qt, Signal
+from PySide6.QtCore import QPoint, QRect, QRectF, QTimer, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QGuiApplication,
@@ -248,7 +248,19 @@ class OrbWindow(QWidget):
         self._aurora(painter, cx, cy, r, accent, dim)
         painter.setClipping(False)
 
-        # 边缘：一圈暗描边 + 左上亮弧
+        # 玻璃高光：左上角一块很淡的白，球体立刻有"材质"而不是一块暗色圆
+        painter.setClipPath(clip)
+        spec = QRadialGradient(cx - r * 0.34, cy - r * 0.46, r * 0.62)
+        spec.setColorAt(0.0, QColor(255, 255, 255, int(30 * dim)))
+        spec.setColorAt(1.0, QColor(255, 255, 255, 0))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(spec)
+        painter.drawEllipse(
+            int(cx - r * 0.96), int(cy - r * 1.08), int(r * 1.24), int(r * 1.24)
+        )
+        painter.setClipping(False)
+
+        # 边缘：一圈暗描边 + 左上亮弧 + 右下极淡的反光弧
         painter.setBrush(Qt.NoBrush)
         painter.setPen(QPen(QColor(46, 53, 64), 1.2))
         painter.drawEllipse(cx - r, cy - r, r * 2, r * 2)
@@ -261,6 +273,16 @@ class OrbWindow(QWidget):
         painter.drawArc(
             int(cx - r + 1), int(cy - r + 1), int(r * 2 - 2), int(r * 2 - 2),
             145 * 16, 175 * 16,
+        )
+
+        faint = QColor(accent)
+        faint.setAlphaF(0.20 * dim)
+        pen2 = QPen(faint, 1.2)
+        pen2.setCapStyle(Qt.RoundCap)
+        painter.setPen(pen2)
+        painter.drawArc(
+            int(cx - r + 2), int(cy - r + 2), int(r * 2 - 4), int(r * 2 - 4),
+            330 * 16, 70 * 16,
         )
 
         self._eyes(painter, cx, cy, r, accent, dim)
@@ -331,13 +353,17 @@ class OrbWindow(QWidget):
                 )
             return
 
-        scale = 0.82 if self._state == "thinking" else 1.0
+        scale = 0.86 if self._state == "thinking" else 1.0
+        half_w = ew * scale
+        half_h = eh * scale
+        corner = min(half_w, half_h)
+        painter.setBrush(ink)
         for sgn in (-1, 1):
             x = cx + sgn * ex + gaze.x()
             y = cy + ey + gaze.y()
-            painter.drawEllipse(
-                QRect(int(x - ew * scale), int(y - eh * scale),
-                      int(ew * 2 * scale), int(eh * 2 * scale))
+            painter.drawRoundedRect(
+                QRectF(x - half_w, y - half_h, half_w * 2, half_h * 2),
+                corner, corner,
             )
 
     # ---------- 交互 ----------

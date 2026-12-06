@@ -560,7 +560,7 @@ class ChatWindow(QWidget):
             if task is None:
                 continue
             chip = QPushButton(f"{task.icon} {index}. {task.short_title}", self.task_bar)
-            chip.setFixedHeight(22)
+            chip.setFixedHeight(26)
             chip.setCursor(Qt.PointingHandCursor)
             chip.setToolTip(
                 f"{task.title}\n状态：{task.status}"
@@ -568,7 +568,9 @@ class ChatWindow(QWidget):
                 + "\n点一下切换，右键关闭"
             )
             chip.setStyleSheet(
-                theme.PERM_CHIP_ON_QSS if tid == self._active_id else theme.MODE_CHIP_QSS
+                theme.TASK_CHIP_ACTIVE_QSS
+                if tid == self._active_id
+                else theme.TASK_CHIP_QSS
             )
             chip.clicked.connect(lambda _=False, target=tid: self._switch_task(target))
             chip.setContextMenuPolicy(Qt.CustomContextMenu)
