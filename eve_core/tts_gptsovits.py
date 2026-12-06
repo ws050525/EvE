@@ -49,7 +49,12 @@ def wrap_attrdict(obj):
     return obj
 
 
-REQUIRED = (T2S, VITS, f"{HUBERT}/pytorch_model.bin", f"{BERT}/pytorch_model.bin")
+# 主干权重必须有
+REQUIRED = (T2S, VITS)
+# 这两个目录里的 BERT/HuBERT 权重：transformers 优先用 safetensors，
+# 老版本只认 pytorch_model.bin —— 两种都算齐全
+WEIGHT_DIRS = (HUBERT, BERT)
+WEIGHT_FILES = ("model.safetensors", "pytorch_model.bin")
 
 
 class GptSovitsTts:
@@ -100,6 +105,10 @@ class GptSovitsTts:
             return False
         pre = self.repo / "GPT_SoVITS" / "pretrained_models"
         missing = [name for name in REQUIRED if not (pre / name).exists()]
+        for folder in WEIGHT_DIRS:
+            target = pre / folder
+            if not any((target / name).exists() for name in WEIGHT_FILES):
+                missing.append(f"{folder}/{' 或 '.join(WEIGHT_FILES)}")
         if missing:
             self.error = f"预训练权重不全，缺：{'、'.join(missing)}"
             return False

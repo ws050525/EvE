@@ -858,6 +858,33 @@ gpt_ref_wav   = "models/voices/ref-cn-game.wav"
 现设 **1.35**（5.4 字/秒）。想追平 VITS 旧听感就 1.45（6.1 字/秒，ASR 仍能完整识别）。
 `speed_factor` 超过 ~1.3 后音色会变薄，是 GPT-SoVITS 的已知限制。
 
+
+### 26.31 清理 + 一个被清理暴露的 bug（v0.26.4）
+
+清理动作（共释放 **7.0GB**，项目 19.3GB → 12.3GB）：
+
+| 删了什么 | 大小 |
+| --- | --- |
+| G_/D_233333333333.pth 训练断点（两套） | 2,240 MB |
+| 17956*.pth 临时权重（my_save 的残留） | 895 MB |
+| GPT 训练中间 epoch 断点 | 1,776 MB |
+| roberta / hubert 的 .bin（已转 safetensors，重复） | 801 MB |
+| G2PWModel_1.1.zip 安装包（已解压） | 562 MB |
+| .tmp 里的音频副本 / 旧数据集 / 截图 | 130 MB |
+| 旧 GPT 权重（e4/e8，只留最终 e12） | 444 MB |
+| .tmp/wheels 里的 cu121 torch 包（已装好） | 2,336 MB（含在首轮 2.8GB 里） |
+
+**清理暴露的 bug**：`GptSovitsTts.available` 里写死了要求
+`chinese-hubert-base/pytorch_model.bin` 和 `chinese-roberta-wwm-ext-large/pytorch_model.bin`。
+我为了绕开 transformers 的 torch<2.6 限制，把这两个转成了 `model.safetensors`，
+删掉 .bin 之后 `available` 直接变 False —— **界面会静默回退到 VITS**，
+而 `synthesize()` 本身还能跑（它不检查 available），所以冒烟测试里"能合成但不可用"。
+
+修法：`WEIGHT_DIRS` + `WEIGHT_FILES`，两个目录里**有 safetensors 或 bin 任意一个**就算齐全。
+
+教训：删文件之后一定要跑一次"真实入口"的冒烟（这里就是 `TtsWorker._pick_backend()`），
+只看 `synthesize()` 会漏掉这种"能力检查"类的失败。
+
 ## 6. 关键决策（别推翻）
 
 1. **手动切档，不做自动路由。** 档位 = prompt + 工具集 + 默认模型。
