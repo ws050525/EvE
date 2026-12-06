@@ -1173,6 +1173,40 @@ def label_qss(size=SIZE_LABEL, color=TEXT1, weight=400) -> str
 放不下（超过 MAX_BUBBLE）才开折行。先只设 minimumWidth 不够——量到的字体
 是默认 9pt 而不是 QSS 的 14px，宽度依然偏小。
 
+
+### 28.2 首页换成伊芙的球，而且是会看你的球（v0.38.0）
+
+用户否掉了粒子星网（"有点太乱"），要求把悬浮球等比放大当首页 logo，
+并且：眼睛跟着鼠标转、悬停有反应、点击有反应。
+
+**能实现吗？能。** PySide6 做这个只需要三件事：`QPainter` 画、`mouseMoveEvent` 取方向、
+`QTimer` 做插值。全部本地，无额外依赖。
+
+**做法：把画法抽成一份** `eve_ui/orb_face.py`
+
+- `draw_orb(painter, size, state=..., clock=..., eye_open=..., gaze=..., hover=..., ripple=...)`
+  按传入尺寸等比缩放（球半径 = size × 0.42），悬浮球 96px 与首页 236px 共用同一份代码，
+  不会出现"两处长得不一样"
+- `OrbFace(QWidget)`：首页用的可交互大球
+  - 眼睛方向 = 鼠标相对球心的单位向量（限制在单位圆内，眼珠不会跑出球面）
+  - 位置用**线性插值**逼近目标（dt×9），鼠标抖一下不会抽搐
+  - 悬停：整体提亮 + 眼睛放大约 12%（`hover` 也是插值）
+  - 点击：切到 happy（眯眼笑）+ 从球心扩散涟漪，0.75 秒后自动回到原状态
+  - 静止时有极轻的上下浮动（r×0.016），让人知道它活着
+
+**大尺寸要单独调**：同样比例放大后眼睛显得憨、极光显得像灯泡。
+所以 `size ≥ 150` 时极光乘 0.78（更"暗玻璃"）、眼睛乘 0.86、轮廓线从 r×0.045 收到 r×0.030。
+
+**`orb.py` 的 OrbWindow 改成调用 `draw_orb`**，删掉它自己那份 `_aurora` / `_eyes`。
+顺手删掉两个没人引用的组件：`mobius.py`（被 orb_face 取代）、`core.py`（用户否掉的粒子壳）。
+
+**又一次踩"伪造 Qt 事件"的坑**：测试点击反应时自己写了个假事件对象，
+`super().mousePressEvent(event)` 直接抛 `TypeError: called with wrong argument types`。
+正确姿势是用真的 `QMouseEvent(QEvent.MouseButtonPress, pos, pos, Qt.LeftButton, ...)`。
+这个坑在 v0.32.0 已经记过一次，说明"截图/测试时伪造事件"是习惯性错误，要改。
+
+实测：眼神跟随（右 0.95 / 上 -0.83）、悬停插值到 0.99、点击 state→happy 且 0.75 秒回落，全部通过。
+
 ## 6. 关键决策（别推翻）
 
 1. **手动切档，不做自动路由。** 档位 = prompt + 工具集 + 默认模型。

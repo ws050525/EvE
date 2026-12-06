@@ -52,7 +52,7 @@ from . import theme
 from .bridge import AgentBridge
 from .cards import ACTION_POOL, TIP_POOL, QuickCard, daily_pick
 from .chat_view import ChatView
-from .core import ParticleCore as MobiusWidget
+from .orb_face import OrbFace as MobiusWidget
 from .orb import OrbWindow
 from .tasks import MAX_RUNNING, Task
 from .tts import TtsBridge

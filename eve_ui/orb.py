@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import math
 import random
 
 from PySide6.QtCore import QPoint, QRect, QRectF, QTimer, Qt, Signal
@@ -14,13 +13,12 @@ from PySide6.QtGui import (
     QColor,
     QGuiApplication,
     QPainter,
-    QPainterPath,
     QPen,
-    QRadialGradient,
 )
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from . import theme
+from .orb_face import draw_orb
 
 SIZE = 96
 BALL = 40  # 半径
@@ -217,154 +215,17 @@ class OrbWindow(QWidget):
     # ---------- 绘制 ----------
 
     def paintEvent(self, event) -> None:  # noqa: N802
+        # 画法统一在 orb_face.draw_orb：首页大球和这颗小球共用一份，
+        # 改一处两边一起变，不会漂移。
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        cx = cy = SIZE / 2
-        r = BALL
-
-        accent = QColor(theme.DANGER) if self._state == "error" else QColor(theme.ACCENT)
-        dim = 0.35 if self._state == "sleepy" else 1.0
-
-        # 外发光
-        glow = QRadialGradient(cx, cy, SIZE / 2 - 2)
-        glow.setColorAt(0.0, QColor(accent.red(), accent.green(), accent.blue(), int(38 * dim)))
-        glow.setColorAt(0.6, QColor(accent.red(), accent.green(), accent.blue(), int(14 * dim)))
-        glow.setColorAt(1.0, QColor(0, 0, 0, 0))
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(glow)
-        painter.drawEllipse(2, 2, SIZE - 4, SIZE - 4)
-
-        # 球体
-        body = QRadialGradient(cx - r * 0.35, cy - r * 0.45, r * 1.9)
-        body.setColorAt(0.0, QColor(theme.BUBBLE))
-        body.setColorAt(1.0, QColor(theme.BG))
-        painter.setBrush(body)
-        painter.drawEllipse(cx - r, cy - r, r * 2, r * 2)
-
-        # 内部极光（裁剪在球内）
-        clip = QPainterPath()
-        clip.addEllipse(cx - r, cy - r, r * 2, r * 2)
-        painter.setClipPath(clip)
-        self._aurora(painter, cx, cy, r, accent, dim)
-        painter.setClipping(False)
-
-        # 玻璃高光：左上角一块很淡的白，球体立刻有"材质"而不是一块暗色圆
-        painter.setClipPath(clip)
-        spec = QRadialGradient(cx - r * 0.34, cy - r * 0.46, r * 0.62)
-        spec.setColorAt(0.0, QColor(255, 255, 255, int(30 * dim)))
-        spec.setColorAt(1.0, QColor(255, 255, 255, 0))
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(spec)
-        painter.drawEllipse(
-            int(cx - r * 0.96), int(cy - r * 1.08), int(r * 1.24), int(r * 1.24)
+        draw_orb(
+            painter,
+            float(SIZE),
+            state=self._state,
+            clock=self._clock,
+            eye_open=self._eye_open,
         )
-        painter.setClipping(False)
-
-        # 边缘：一圈暗描边 + 左上亮弧 + 右下极淡的反光弧
-        painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(QColor(46, 53, 64), 1.2))
-        painter.drawEllipse(cx - r, cy - r, r * 2, r * 2)
-
-        bright = QColor(accent)
-        bright.setAlphaF(min(1.0, 0.55 * dim + 0.35))
-        pen = QPen(bright, 1.8)
-        pen.setCapStyle(Qt.RoundCap)
-        painter.setPen(pen)
-        painter.drawArc(
-            int(cx - r + 1), int(cy - r + 1), int(r * 2 - 2), int(r * 2 - 2),
-            145 * 16, 175 * 16,
-        )
-
-        faint = QColor(accent)
-        faint.setAlphaF(0.20 * dim)
-        pen2 = QPen(faint, 1.2)
-        pen2.setCapStyle(Qt.RoundCap)
-        painter.setPen(pen2)
-        painter.drawArc(
-            int(cx - r + 2), int(cy - r + 2), int(r * 2 - 4), int(r * 2 - 4),
-            330 * 16, 70 * 16,
-        )
-
-        self._eyes(painter, cx, cy, r, accent, dim)
-
-    def _aurora(self, painter: QPainter, cx: float, cy: float, r: float,
-                accent: QColor, dim: float) -> None:
-        drift = math.sin(self._clock * 0.5) * r * 0.08
-        for dx, dy, radius, color, alpha in (
-            (-r * 0.35 + drift, -r * 0.40, r * 0.90, QColor(60, 190, 170), 120),
-            (r * 0.28, r * 0.22, r * 0.80, QColor(85, 110, 215), 92),
-        ):
-            g = QRadialGradient(cx + dx, cy + dy, radius)
-            g.setColorAt(0.0, QColor(color.red(), color.green(), color.blue(), int(alpha * dim)))
-            g.setColorAt(1.0, QColor(0, 0, 0, 0))
-            painter.setBrush(g)
-            painter.setPen(Qt.NoPen)
-            painter.drawEllipse(
-                int(cx + dx - radius), int(cy + dy - radius), int(radius * 2), int(radius * 2)
-            )
-
-    def _eyes(self, painter: QPainter, cx: float, cy: float, r: float,
-              accent: QColor, dim: float) -> None:
-        ex, ey = r * 0.34, -r * 0.06
-        ew, eh = r * 0.115, r * 0.165 * self._eye_open
-        gaze = QPoint(0, 0)
-        if self._state == "thinking":
-            gaze = QPoint(int(r * 0.06), int(-r * 0.08))
-
-        ink = QColor(accent)
-        ink.setAlphaF(min(1.0, 0.55 + 0.45 * dim))
-
-        # 眼睛后面垫一层很淡的光：小球的"眼神"才不是两颗贴纸上的圆点
-        for sgn in (-1.1, 1.1):
-            gx = cx + sgn * ex
-            halo = QRadialGradient(gx, cy + ey, max(ew, eh) * 3.6)
-            halo.setColorAt(0.0, QColor(accent.red(), accent.green(), accent.blue(), int(46 * dim)))
-            halo.setColorAt(1.0, QColor(accent.red(), accent.green(), accent.blue(), 0))
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(halo)
-            radius = max(ew, eh) * 3.6
-            painter.drawEllipse(int(gx - radius), int(cy + ey - radius),
-                                int(radius * 2), int(radius * 2))
-
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(ink)
-
-        if self._state == "happy":
-            pen = QPen(ink, max(1.6, r * 0.05))
-            pen.setCapStyle(Qt.RoundCap)
-            painter.setPen(pen)
-            painter.setBrush(Qt.NoBrush)
-            for sgn in (-1, 1):
-                x = cx + sgn * ex
-                painter.drawArc(
-                    int(x - ew * 1.5), int(cy + ey - eh * 0.5),
-                    int(ew * 3), int(eh * 1.6), 200 * 16, 140 * 16,
-                )
-            return
-
-        if self._state in ("sleepy", "error"):
-            pen = QPen(ink, max(1.4, r * 0.045))
-            pen.setCapStyle(Qt.RoundCap)
-            painter.setPen(pen)
-            for sgn in (-1, 1):
-                x = cx + sgn * ex
-                painter.drawLine(
-                    int(x - ew * 1.2), int(cy + ey), int(x + ew * 1.2), int(cy + ey)
-                )
-            return
-
-        scale = 0.86 if self._state == "thinking" else 1.0
-        half_w = ew * scale
-        half_h = eh * scale
-        corner = min(half_w, half_h)
-        painter.setBrush(ink)
-        for sgn in (-1, 1):
-            x = cx + sgn * ex + gaze.x()
-            y = cy + ey + gaze.y()
-            painter.drawRoundedRect(
-                QRectF(x - half_w, y - half_h, half_w * 2, half_h * 2),
-                corner, corner,
-            )
 
     # ---------- 交互 ----------
 
