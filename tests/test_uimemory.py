@@ -191,6 +191,35 @@ def list_for_app_prefers_often_used():
     assert memory.list_for_app("b.exe|B") == []
 
 
+
+
+@case
+def recall_tolerates_different_wording():
+    """模型每次措辞不同（"搜索框" / "网易云顶部搜索输入框"），不能因此查不到。"""
+    memory = fresh()
+    memory.remember("netease.exe|X", "网易云搜索框", "搜索", (500, 100), WINDOW)
+    for probe in ("搜索框", "网易云顶部搜索输入框"):
+        hit = memory.recall("netease.exe|X", probe)
+        assert hit is not None, probe
+        assert hit.target == "网易云搜索框"
+
+
+@case
+def same_position_is_not_remembered_twice():
+    """同一个控件换了名字、坐标差几像素，不该变成两条。"""
+    memory = fresh()
+    memory.remember("netease.exe|X", "网易云搜索框", "搜索", (500, 100), WINDOW)
+    memory.remember("netease.exe|X", "顶部搜索输入框", "搜索", (505, 102), WINDOW)
+    assert memory.stats()["total"] == 1, memory.stats()
+
+
+@case
+def unrelated_targets_still_miss():
+    memory = fresh()
+    memory.remember("netease.exe|X", "网易云搜索框", "搜索", (500, 100), WINDOW)
+    assert memory.recall("netease.exe|X", "播放按钮") is None
+
+
 def main() -> int:
     failed = 0
     for fn in CHECKS:

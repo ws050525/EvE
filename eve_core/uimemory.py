@@ -39,6 +39,20 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+def _similarity(a: str, b: str) -> float:
+    """两个名字有多像：包含关系算 1.0，否则用编辑距离比例。"""
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 1.0
+    shorter, longer = sorted((a, b), key=len)
+    if shorter in longer:
+        return 0.95
+    from difflib import SequenceMatcher
+
+    return SequenceMatcher(None, a, b).ratio()
+
+
 def _norm(text: str) -> str:
     return (text or "").replace(" ", "").strip().lower()
 
@@ -153,6 +167,18 @@ class UiMemory:
 
         with _lock:
             self._load()
+            # 同一处位置可能被起了不同的名字（"搜索框"/"顶部搜索输入框"）：
+            # 坐标靠得很近就当成同一个控件，保留更常用的那个名字
+            for existing in list(self._spots.values()):
+                if existing.app != spot.app:
+                    continue
+                if abs(existing.fx - spot.fx) < 0.02 and abs(existing.fy - spot.fy) < 0.02:
+                    existing.hits += 1
+                    existing.updated = _now()
+                    existing.text = existing.text or spot.text
+                    self._trim(app)
+                    self._save()
+                    return
             old = self._spots.get(spot.key())
             if old is not None:
                 spot.hits = old.hits + 1
@@ -161,9 +187,27 @@ class UiMemory:
             self._save()
 
     def recall(self, app: str, target: str) -> UiSpot | None:
+        """按目标文字找记忆。
+
+        模型每次措辞都不一样（"网易云搜索框" / "搜索框" / "顶部搜索输入框"），
+        所以先精确匹配，再在同一程序内做模糊匹配——否则永远命中不了。
+        """
         with _lock:
             self._load()
-            return self._spots.get((app, _norm(target)))
+            exact = self._spots.get((app, _norm(target)))
+            if exact is not None:
+                return exact
+            want = _norm(target)
+            if not want:
+                return None
+            best, best_score = None, 0.0
+            for spot in self._spots.values():
+                if spot.app != app:
+                    continue
+                score = _similarity(want, _norm(spot.target))
+                if score > best_score:
+                    best, best_score = spot, score
+            return best if best_score >= 0.6 else None
 
     def to_absolute(self, spot: UiSpot, window_rect: tuple[int, int, int, int]) -> tuple[int, int]:
         left, top, right, bottom = window_rect
