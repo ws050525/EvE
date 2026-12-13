@@ -11,7 +11,7 @@ log_dir = "logs"
 data_dir = ".data"           # API Key 加密存放处
 model_dirs = ["models"]      # /scan 会扫描这些目录下的 *.gguf
 # 语义动作记忆：做过一遍的操作存成「意图」，同类任务直接回放（省掉整条思考链）
-macro_enabled = true
+macro_enabled = false
 # 灵魂文件：长期偏好 + 简写约定。每次开口前都会读，和档位提示词冲突时以它为准
 soul_file = "soul/SOUL.md"
 
@@ -21,11 +21,12 @@ context_tokens = 0           # prompt 预算；0 = 按模型窗口自动（留�
 keep_recent_turns = 4        # 压缩时至少保留最近几轮原文
 tool_output_chars = 6000     # 单个工具结果最多入库多少字符
 max_steps = 12               # 全局兜底；各档位可以在 [modes.*] 里单独定 max_steps
+# 最高权限：所有工具（含写文件、跑命令）都不再询问。
+# 界面上切换会存到 .data/prefs.json，这里只是默认值
 auto_confirm = false
 # 界面长期记忆：记住"这个软件的这个按钮在哪"。用之前会裁一小块图验证，
 # 对不上就回退到正常查找，并给这条记忆记一次 miss（连续两次失败就删）。
-ui_memory = true         # 最高权限：所有工具（含写文件、跑命令）都不再询问。
-                             # 界面上切换会存到 .data/prefs.json，这里只是默认值
+ui_memory = true
 
 # ---------- work 档的边界 ----------
 work_root = "."              # 文件工具和 shell_exec 的根目录，越界一律拒绝

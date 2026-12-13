@@ -17,6 +17,7 @@ import asyncio
 from pathlib import Path
 
 MAX_BOXES = 60
+OCR_TIMEOUT = 12.0   # 单次 OCR 硬上限：WinRT 的异步有时不回调，不设上限会永久挂住
 
 # 同一张截图只跑一次 OCR。
 # 关键在"同一张"：ui_find / screen_read 经常对没变化的界面连着调用，
@@ -101,6 +102,33 @@ def _enhanced_copy(path: Path, folder: Path | None = None) -> Path | None:
         return None
 
 
+def _watchdog(fn, timeout: float = OCR_TIMEOUT, fallback=None):
+    """在子线程里跑 fn，超过 timeout 就放弃。
+
+    WinRT 的 `recognize_async` 偶尔不回调（尤其在已经跑着截图/流式请求的进程里），
+    `asyncio.run` 会一直等下去——整个 ui_find 就冻住了（实测冻过 10 分钟）。
+    线程杀不掉，但我们可以不等它：返回空结果，让上层降级。
+    """
+    import threading
+
+    box: dict = {}
+
+    def run() -> None:
+        try:
+            box["value"] = fn()
+        except Exception as exc:
+            box["error"] = exc
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(timeout)
+    if worker.is_alive():
+        return fallback
+    if "error" in box:
+        raise box["error"]
+    return box.get("value", fallback)
+
+
 def _run(coro):
     try:
         return asyncio.run(coro)
@@ -181,7 +209,10 @@ def read_boxes_region(path: Path, rect: tuple[int, int, int, int]) -> list[dict]
         target = (Path(".tmp") / "vision" / "ocr-region.png").resolve()
         target.parent.mkdir(parents=True, exist_ok=True)
         image.save(target)
-        boxes = _read_boxes_uncached(target, enhanced=False)
+        boxes = _watchdog(
+            lambda: _read_boxes_uncached(target, enhanced=False),
+            OCR_TIMEOUT, fallback=[],
+        ) or []
     except Exception:
         return []
     shifted = [
@@ -209,14 +240,19 @@ def _read_boxes_uncached(path: Path, enhanced: bool = True) -> list[dict]:
         return []
     path = path.resolve()  # Windows 的 StorageFile 不认相对路径（WinError -2147024809）
     try:
-        boxes = _run(_recognize(path))
+        boxes = _watchdog(lambda: _run(_recognize(path)), OCR_TIMEOUT, fallback=[]) or []
     except Exception:
         return []
     if enhanced:
         prepared = _enhanced_copy(path)
         if prepared is not None:
             try:
-                boxes = _merge(boxes, _run(_recognize(prepared, scale=2.0)))
+                extra = _watchdog(
+                    lambda: _run(_recognize(prepared, scale=2.0)),
+                    OCR_TIMEOUT, fallback=[],
+                )
+                if extra:
+                    boxes = _merge(boxes, extra or [])
             except Exception:
                 pass
     return [b for b in boxes if b["text"]]

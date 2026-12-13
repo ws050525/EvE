@@ -390,7 +390,7 @@ headless = true              # 需要人工登录时改 false
 纯逻辑与集成测试，不需要模型、不联网：
 
 ```powershell
-# 23 个文件 / 309 项
+# 23 个文件 / 313 项
 Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.FullName }
 ```
 
@@ -404,7 +404,7 @@ Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.
 | `test_voice` | 唤醒词、断句、各 TTS 后端接口齐备 |
 | `test_desktop` | 激活窗口不能改变窗口状态（最大化不能被取消） |
 | `test_ocr` | OCR 候选打分、同义行去重、"能否直接定案"的判断 |
-| `test_uimemory` | 界面记忆的相对坐标、验证失败淘汰、跨程序隔离 |
+| `test_uimemory` | 界面记忆：相对坐标、淘汰、跨程序隔离、**关闭开关后不读不写不注入** |
 | `test_intent` | 意图判档的边界（问句 vs 祈使、打平怎么办） |
 | `test_browser` / `test_vision` / `test_ocr` | 浏览器工具、视觉定位、OCR |
 | `test_checkpoint` / `test_project` / `test_shared` / `test_planning` | 断点、多文件资料、共享黑板、计划 |
@@ -475,6 +475,7 @@ Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.
       明显更优的候选直接定案，省掉一次「让模型选编号」的往返
 - [x] v0.40.1 OCR 结果按图片内容缓存：同屏重复查找 206ms → 0.3ms；打分本身只占 0.3ms
 - [x] v0.41.0 界面长期记忆：找过一次的控件存相对坐标，下次裁小块验证后直接点（570ms → 243ms）
+- [x] v0.42.0 界面记忆补完：`mouse_click` 带 `target` 标签即可学习；`screen_read` 末尾注入【已知位置】，看到就直接点，不必再截图；`ui_memory=false` 时三条路径全部不存在
 - [ ] 下一步：把每次操作的步数压下来（记「语义动作」而不是坐标，回放时用 `ui_find` 重定位）
 - [ ] 打包：PyInstaller spec + 首次运行向导
 

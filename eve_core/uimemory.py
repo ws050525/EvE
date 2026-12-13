@@ -62,6 +62,33 @@ class UiSpot:
         return (self.app, _norm(self.target))
 
 
+_GLOBAL: "UiMemory | None" = None
+_GLOBAL_READY = False
+
+
+def configure(cfg) -> "UiMemory | None":
+    """按配置决定这一趟有没有界面记忆。
+
+    `ui_memory = false` 时**返回 None，什么都不做**：不读、不写、不注入。
+    这是对照实验能成立的前提——基线组跑的就是"这个模块不存在"的代码路径。
+    """
+    global _GLOBAL, _GLOBAL_READY
+    _GLOBAL_READY = True
+    if cfg is None or not getattr(cfg, "ui_memory", True):
+        _GLOBAL = None
+        return None
+    try:
+        _GLOBAL = UiMemory(Path(getattr(cfg, "data_dir", ".data")))
+    except Exception:
+        _GLOBAL = None
+    return _GLOBAL
+
+
+def current() -> "UiMemory | None":
+    """当前生效的记忆；没配置过或已关闭时是 None。"""
+    return _GLOBAL
+
+
 class UiMemory:
     def __init__(self, data_dir: str | Path = ".data", path: str | Path | None = None):
         self.data_dir = Path(data_dir)
@@ -182,6 +209,14 @@ class UiMemory:
             if spot.misses >= MAX_MISSES:
                 self._spots.pop(key, None)
             self._save()
+
+    def list_for_app(self, app: str, limit: int = 8) -> list[UiSpot]:
+        """这个程序里记住过的位置，最近用过的排在前面。"""
+        with _lock:
+            self._load()
+            mine = [s for s in self._spots.values() if s.app == app]
+        mine.sort(key=lambda s: (s.hits, s.updated), reverse=True)
+        return mine[:limit]
 
     def forget(self, app: str, target: str) -> bool:
         with _lock:

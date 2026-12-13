@@ -51,6 +51,9 @@ def _cloud_provider(provider_getter: ProviderGetter | None):
         return None
 
 
+PICK_TIMEOUT = 25.0   # 让模型"挑个编号"这类内部调用，最多等这么久
+
+
 def _pick_from_text(provider, target: str, items: list[dict]) -> dict | None:
     """把 OCR 认出来的文字列成菜单，让模型选编号（纯文字请求，很便宜）。"""
     menu = "\n".join(f"{index}. {item['text'][:40]}" for index, item in enumerate(items, 1))
@@ -66,6 +69,7 @@ def _pick_from_text(provider, target: str, items: list[dict]) -> dict | None:
             max_tokens=10,
             temperature=0.0,
             extra=vision.FAST,
+            timeout=PICK_TIMEOUT,
         )
     except Exception:
         return None
@@ -270,6 +274,44 @@ def _ui_find(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
         f"候选点：({hit['x']},{hit['y']})" + "；前面两种办法没结果：" + "；".join(lines) + "\n"
         "先 mouse_click 格心，点完一定 screen_read 确认；点不中就换键盘。"
     )
+
+
+def _known_positions(cfg) -> str:
+    """把"这个窗口里我记住过的位置"拼成一小段，附在 screen_read 的返回后面。
+
+    `ui_memory = false` 时返回空串——基线组的 prompt 里不会多出任何一个字。
+    """
+    if cfg is None:
+        return ""
+    try:
+        from eve_core import uimemory
+
+        memory = uimemory.current()
+        if memory is None:
+            return ""
+        from eve_agent.tools import desktop as desktop_tools
+
+        hwnd, _title = desktop_tools.get_target()
+        if not hwnd:
+            return ""
+        info = vision.window_info(int(hwnd))
+        if info is None:
+            return ""
+        app = desktop_tools.window_identity(int(hwnd))
+        spots = memory.list_for_app(app, limit=8)
+        if not spots:
+            return ""
+        lines = []
+        for spot in spots:
+            x, y = memory.to_absolute(spot, info[1])
+            lines.append(f"- {spot.target} → ({x}, {y})")
+        return (
+            "\n\n【已知位置】这个窗口里我记得：\n"
+            + "\n".join(lines)
+            + "\n直接用这些坐标点，不必再截图确认；某条点空了就当它过期，重新找一次。"
+        )
+    except Exception:
+        return ""
 
 
 def _screen_read(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:

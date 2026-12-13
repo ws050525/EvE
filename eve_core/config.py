@@ -455,6 +455,7 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
         tool_output_chars=int(app.get("tool_output_chars", 6000)),
         max_steps=max(1, int(app.get("max_steps", 12))),
         auto_confirm=bool(app.get("auto_confirm", False)),
+        ui_memory=bool(app.get("ui_memory", True)),
         browser_headless=bool(browser.get("headless", True)),
         browser_port=int(browser.get("port", 9333)),
         browser_binary=str(resolve(browser["binary"])) if browser.get("binary") else "",

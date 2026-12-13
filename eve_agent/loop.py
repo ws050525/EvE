@@ -61,6 +61,13 @@ class Agent:
         self.soul = Soul(cfg)
         self.macros = macro_mem.MacroStore(cfg.data_dir)
         self.macro_enabled = bool(getattr(cfg, "macro_enabled", True))
+        # 界面记忆：关掉时后面所有读写/注入都不存在（对照实验的基线靠它）
+        try:
+            from eve_core import uimemory
+
+            uimemory.configure(cfg)
+        except Exception:
+            pass
         self.mode_name = mode_name or cfg.default_mode
         self.mode: ModeConfig
         self.messages: list[dict[str, Any]] = []

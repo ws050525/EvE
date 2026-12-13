@@ -116,6 +116,81 @@ def crop_rect_wraps_the_spot_with_margin():
     assert right <= WINDOW[2] and bottom <= WINDOW[3]
 
 
+
+
+# ---------------------------------------------------------------------------
+# 开关：ui_memory = false 时必须是"模块不存在"的代码路径（对照实验的前提）
+# ---------------------------------------------------------------------------
+
+
+@case
+def switch_off_means_no_memory_at_all():
+    from types import SimpleNamespace
+
+    from eve_core import uimemory
+    import tempfile
+
+    folder = tempfile.mkdtemp()
+    cfg = SimpleNamespace(ui_memory=False, data_dir=folder)
+    assert uimemory.configure(cfg) is None
+    assert uimemory.current() is None
+    # 关掉时不该有任何文件被创建
+    assert not (Path(folder) / "ui_memory.json").exists()
+
+    cfg_on = SimpleNamespace(ui_memory=True, data_dir=folder)
+    assert uimemory.configure(cfg_on) is not None
+
+
+@case
+def click_without_label_is_not_remembered():
+    """没有 target 的点击记不下来——光有坐标，下次不知道它是点什么的。"""
+    from types import SimpleNamespace
+
+    from eve_core import uimemory
+    from eve_agent.tools import desktop
+    import tempfile
+
+    folder = tempfile.mkdtemp()
+    uimemory.configure(SimpleNamespace(ui_memory=True, data_dir=folder))
+    desktop._remember_click("", 100, 100)
+    assert not (Path(folder) / "ui_memory.json").exists()
+
+
+@case
+def labelled_click_is_remembered_with_relative_coords():
+    from types import SimpleNamespace
+
+    from eve_core import uimemory, vision
+    from eve_agent.tools import desktop
+    import tempfile
+
+    folder = tempfile.mkdtemp()
+    memory = uimemory.configure(SimpleNamespace(ui_memory=True, data_dir=folder))
+    real_target, real_info, real_ident = desktop.get_target, vision.window_info, desktop.window_identity
+    try:
+        desktop.get_target = lambda: (4242, "微信")
+        vision.window_info = lambda hwnd: ("微信", (0, 0, 1000, 500))
+        desktop.window_identity = lambda hwnd: "wechat.exe|WeChatMainWndForPC"
+        desktop._remember_click("文件传输助手", 740, 90)
+    finally:
+        desktop.get_target, vision.window_info, desktop.window_identity = real_target, real_info, real_ident
+    spot = memory.recall("wechat.exe|WeChatMainWndForPC", "文件传输助手")
+    assert spot is not None, "带标签的点击应该被记住"
+    assert abs(spot.fx - 0.74) < 0.001 and abs(spot.fy - 0.18) < 0.001, (spot.fx, spot.fy)
+
+
+@case
+def list_for_app_prefers_often_used():
+    memory = fresh()
+    memory.remember("a.exe|A", "搜索", "搜索", (100, 100), WINDOW)
+    memory.remember("a.exe|A", "发送", "发送", (200, 200), WINDOW)
+    memory.hit("a.exe|A", "发送")
+    memory.hit("a.exe|A", "发送")
+    spots = memory.list_for_app("a.exe|A")
+    assert spots[0].target == "发送", [s.target for s in spots]
+    assert memory.list_for_app("b.exe|B") == []
+
+
 def main() -> int:
     failed = 0
     for fn in CHECKS:

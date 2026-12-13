@@ -340,7 +340,42 @@ def mouse_click(args: dict[str, Any]) -> str:
 
     gui = _require_pyautogui()
     gui.click(x=x, y=y, clicks=max(1, min(clicks, 3)), interval=0.15)
+    _remember_click(str(args.get("target") or ""), x, y)
     return f"[ok] 已点击 ({x}, {y}) x{clicks}"
+
+
+def _remember_click(target: str, x: int, y: int) -> None:
+    """点了什么就记什么——这是主路径（截图→自己算坐标→点）唯一的学习入口。
+
+    只记相对窗口的坐标；`target` 是模型自己给的标签（"文件传输助手"），
+    没给标签就记不了：光有坐标，下次不知道它是点什么的。
+    """
+    label = (target or "").strip()
+    if not label:
+        return
+    try:
+        from eve_core import uimemory
+
+        memory = uimemory.current()
+        if memory is None:
+            return
+        from eve_core import vision
+
+        current, _title = get_target()
+        if not current:
+            return
+        info = vision.window_info(int(current))
+        if info is None:
+            return
+        memory.remember(
+            app=window_identity(int(current)),
+            target=label,
+            text=label,
+            center=(x, y),
+            window_rect=info[1],
+        )
+    except Exception:
+        pass
 
 
 def register_desktop(registry: ToolRegistry) -> None:
@@ -426,13 +461,21 @@ def register_desktop(registry: ToolRegistry) -> None:
     registry.register(
         ToolSpec(
             name="mouse_click",
-            description="在绝对屏幕坐标点击。坐标只应来自截图分析结果，不要凭感觉猜。",
+            description=(
+                "在绝对屏幕坐标点击。坐标只应来自截图分析结果或【已知位置】，不要凭感觉猜。"
+                "点之前请填 target，说明你点的是什么（例如「文件传输助手」）——"
+                "填了下次就能直接记住它的位置。"
+            ),
             parameters={
                 "type": "object",
                 "properties": {
                     "x": {"type": "integer"},
                     "y": {"type": "integer"},
                     "clicks": {"type": "integer", "description": "点击次数，默认 1"},
+                    "target": {
+                        "type": "string",
+                        "description": "这次点的东西叫什么（可选，但填了能被记住）",
+                    },
                 },
                 "required": ["x", "y"],
             },
