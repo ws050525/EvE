@@ -105,9 +105,16 @@ def window_list(args: dict[str, Any]) -> str:
 
 
 def _force_foreground(hwnd: int) -> bool:
-    """Windows 默认禁止后台进程抢焦点，这里用 attach 线程的常规办法绕一下。"""
-    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-    time.sleep(0.1)
+    """Windows 默认禁止后台进程抢焦点，这里用 attach 线程的常规办法绕一下。
+
+    **只在最小化时**才 ShowWindow(SW_RESTORE)。SW_RESTORE 的文档语义是
+    "把最小化**或最大化**的窗口恢复成原始大小和位置"——对最大化窗口调用它，
+    等于当场取消最大化（用户看到的就是"最大化的窗口忽然变成半屏"），
+    而且窗口一动，之前记下的截图区域和控件坐标全偏了。
+    """
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE：这里只用来还原最小化
+        time.sleep(0.1)
     if user32.SetForegroundWindow(hwnd):
         return True
 
@@ -122,6 +129,23 @@ def _force_foreground(hwnd: int) -> bool:
         if ok:
             return True
     return bool(user32.SetForegroundWindow(hwnd))
+
+
+def _window_state(hwnd: int) -> str:
+    """给模型看的窗口状态。
+
+    窗口是最大化/半屏/普通，直接决定"截图里的坐标还算不算数"——
+    最大化时窗口铺满屏，普通状态下它只占一块，同一个控件位置差很远。
+    """
+    try:
+        handle = ctypes.c_void_p(int(hwnd))
+        if user32.IsIconic(handle):
+            return "最小化"
+        if user32.IsZoomed(handle):
+            return "最大化"
+        return "普通大小"
+    except Exception:
+        return "未知"
 
 
 def window_focus(args: dict[str, Any]) -> str:
@@ -147,7 +171,9 @@ def window_focus(args: dict[str, Any]) -> str:
     # 记住它：后面的截图要截这个窗口，而不是碰巧在前台的那个
     title_of = next((w["title"] for w in _enum_windows() if w["hwnd"] == target), title)
     set_target(target, title_of)
-    return f"[ok] 已激活 hwnd={target}（之后的截图默认截它）"
+    return (
+        f"[ok] 已激活 hwnd={target}（之后的截图默认截它，状态：{_window_state(target)}）"
+    )
 
 
 def window_close(args: dict[str, Any]) -> str:
