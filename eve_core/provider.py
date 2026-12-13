@@ -69,6 +69,7 @@ class OpenAICompatProvider:
         max_tokens: int = 512,
         temperature: float = 0.7,
         extra: dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> ChatResult:
         payload: dict[str, Any] = {
             "model": self.model,
@@ -97,7 +98,10 @@ class OpenAICompatProvider:
 
         started = time.perf_counter()
         try:
-            with urllib.request.urlopen(req, timeout=self.cfg.timeout) as resp:
+            # timeout 允许调用方收紧：内部"选编号"这种活儿卡 5 分钟会把整个任务冻住
+            with urllib.request.urlopen(
+                req, timeout=timeout or self.cfg.timeout
+            ) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:600]
@@ -108,7 +112,9 @@ class OpenAICompatProvider:
                 f"本地档请先运行 python -m eve.serve"
             ) from exc
         except TimeoutError as exc:
-            raise ProviderError(f"{self.name}: 请求超时（{self.cfg.timeout}s）") from exc
+            raise ProviderError(
+                f"{self.name}: 请求超时（{timeout or self.cfg.timeout}s）"
+            ) from exc
         latency_ms = int((time.perf_counter() - started) * 1000)
 
         choice = (data.get("choices") or [{}])[0]

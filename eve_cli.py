@@ -165,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
             status_line.show("引擎已停止")
         elif ev.kind == "thinking":
             status_line.show("思考中…")
+            progress(f"· 第 {data.get('step', '?')} 步：思考中")
         elif ev.kind == "reply_chunk":
             if not streamed["on"]:
                 streamed["on"] = True
@@ -173,8 +174,12 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.flush()
         elif ev.kind == "tool_start":
             status_line.show(f"调用 {data.get('name')}")
+            preview = ", ".join(f"{k}={v}" for k, v in (data.get("args") or {}).items())
+            progress(f"→ {data.get('name')}({preview[:80]})")
         elif ev.kind == "tool_end":
             status_line.show(f"{data.get('name')} {'完成' if data.get('ok') else '失败'}")
+            mark = "ok" if data.get("ok") else "失败"
+            progress(f"← {data.get('name')} {mark}: {str(data.get('result'))[:60]}")
         elif ev.kind == "context_compacting":
             status_line.show(f"上下文 {data.get('tokens')} tokens，正在压缩…")
         elif ev.kind == "context_compacted":
@@ -189,10 +194,24 @@ def main(argv: list[str] | None = None) -> int:
             )
         elif ev.kind == "truncated":
             status_line.show("输出被截断（max_tokens 太小）")
+        elif ev.kind == "stuck":
+            progress(f"! 同一动作重复，已停下（{data.get('tool')}）")
         elif ev.kind == "error":
             status_line.clear()
+            progress(f"! {data.get('message')}")
 
     agent.bus.subscribe(on_event)
+
+    def progress(text: str) -> None:
+        """非终端（重定向到文件/管道）时也要有进度。
+
+        状态行 `StatusLine` 在非 TTY 下是关掉的——它靠 `\r` 原地刷新，
+        重定向后什么都看不到，长任务看起来就像"卡死十分钟"。
+        这里补一条**带换行**的进度，落到 stderr，日志里能翻。
+        """
+        if status_line.enabled:
+            return
+        print(text, file=sys.stderr, flush=True)
 
     def confirm(spec, tool_args) -> bool:
         if args.yes:

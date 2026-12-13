@@ -350,7 +350,12 @@ def _encode(image, quality: int = 88) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def _chat_vision(provider, data_url: str, question: str, max_tokens: int = 200) -> str:
+VISION_TIMEOUT = 60.0   # 单次视觉调用上限；曾经因为 300s 默认值把任务冻了 6 分钟
+GRID_TIMEOUT = 40.0     # 九宫格选格子：只回一个数字，用不着等那么久
+
+
+def _chat_vision(provider, data_url: str, question: str, max_tokens: int = 200,
+                 timeout: float = VISION_TIMEOUT) -> str:
     """把一张图 + 一个问题发给云端模型。参数不被支持时退回只有图的那版。"""
     messages = [
         {
@@ -362,10 +367,15 @@ def _chat_vision(provider, data_url: str, question: str, max_tokens: int = 200) 
         }
     ]
     try:
-        result = provider.chat(messages, None, max_tokens=max_tokens, temperature=0.0, extra=FAST)
+        result = provider.chat(
+            messages, None, max_tokens=max_tokens, temperature=0.0,
+            extra=FAST, timeout=timeout,
+        )
     except Exception:
         # 有的服务不认 thinking/effort，去掉重试一次
-        result = provider.chat(messages, None, max_tokens=max_tokens, temperature=0.0)
+        result = provider.chat(
+            messages, None, max_tokens=max_tokens, temperature=0.0, timeout=timeout
+        )
     return (result.content or "").strip()
 
 
@@ -548,7 +558,7 @@ def ask(
         },
     ]
     result = provider.chat(
-        messages, None, max_tokens=max_tokens, temperature=0.2
+        messages, None, max_tokens=max_tokens, temperature=0.2, timeout=VISION_TIMEOUT
     )
     return (result.content or "").strip()
 
@@ -635,6 +645,7 @@ def locate(
         None,
         max_tokens=max_tokens,
         temperature=0.0,
+        timeout=VISION_TIMEOUT,
     )
     text = (result.content or "").strip()
 
