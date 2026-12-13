@@ -134,6 +134,7 @@ class AppConfig:
     max_steps: int = 12  # 单条消息最多走几步（工具调用来回算一步）
     auto_confirm: bool = False  # 最高权限：所有工具（含高风险）都不再询问
     auto_mode: bool = True      # 按意图自动切档位（说得含糊时保持当前档）
+    ui_memory: bool = True      # 记住"某个软件里的按钮在哪"，下次先查记忆再截图
     # ---------- 浏览器真交互 ----------
     browser_headless: bool = True  # 默认无头；要人工登录就设 false
     browser_port: int = 9333
@@ -262,6 +263,8 @@ def _apply_prefs(cfg: AppConfig) -> AppConfig:
         cfg.auto_confirm = bool(raw["auto_confirm"])
     if "auto_mode" in raw:
         cfg.auto_mode = bool(raw["auto_mode"])
+    if "ui_memory" in raw:
+        cfg.ui_memory = bool(raw["ui_memory"])
     if "max_steps" in raw:
         try:
             cfg.max_steps = max(1, min(60, int(raw["max_steps"])))

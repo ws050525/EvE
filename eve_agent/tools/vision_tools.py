@@ -106,6 +106,46 @@ def _pick_from_boxes(provider, shot, target: str, boxes: list[dict]) -> dict | N
     return None
 
 
+def _ui_memory(cfg):
+    """按配置造一个界面记忆。关掉或者建不起来就返回 None。"""
+    if cfg is None or not getattr(cfg, "ui_memory", True):
+        return None
+    try:
+        from eve_core.uimemory import UiMemory
+
+        return UiMemory(Path(getattr(cfg, "data_dir", ".data")))
+    except Exception:
+        return None
+
+
+def _identity_and_rect(hwnd: int):
+    """窗口的稳定身份 + 当前矩形；拿不到就返回 ("", None)。"""
+    try:
+        from eve_agent.tools import desktop as desktop_tools
+
+        identity = desktop_tools.window_identity(int(hwnd))
+        info = vision.window_info(int(hwnd))
+        if identity and info is not None:
+            return identity, info[1]
+    except Exception:
+        pass
+    return "", None
+
+
+def _memory_match(boxes: list[dict], text: str, target: str) -> bool:
+    """记忆位置那一小块里，还找得到当初那个文字吗。"""
+    want = ocr._norm(text or target)
+    if not want:
+        return False
+    for item in boxes:
+        seen = ocr._norm(item.get("text", ""))
+        if not seen:
+            continue
+        if seen == want or want in seen or (len(seen) >= 2 and seen in want):
+            return True
+    return False
+
+
 def _ui_find(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
     target = str(args.get("target") or "").strip()
     if not target:
@@ -121,6 +161,32 @@ def _ui_find(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
 
     where = _where(shot)
     lines: list[str] = []
+
+    # 0) 先查界面记忆：记住过就裁一小块验证，对得上直接给坐标
+    memory = _ui_memory(cfg)
+    app_key, win_rect = _identity_and_rect(_target_hwnd())
+    if memory is not None and app_key and win_rect:
+        spot = memory.recall(app_key, target)
+        if spot is not None:
+            crop = memory.crop_rect(spot, win_rect)
+            image_rect = (
+                crop[0] - shot.origin[0], crop[1] - shot.origin[1],
+                crop[2] - shot.origin[0], crop[3] - shot.origin[1],
+            )
+            try:
+                seen = ocr.read_boxes_region(shot.path, image_rect)
+            except Exception:
+                seen = []
+            if _memory_match(seen, spot.text, target):
+                memory.hit(app_key, target)
+                x, y = memory.to_absolute(spot, win_rect)
+                return (
+                    f"[ok] 记得「{target}」在这儿（第 {spot.hits} 次用）："
+                    f"mouse_click({x}, {y})\n"
+                    f"（{where}，靠界面记忆直接定位，没有重新认字）\n"
+                    "点完用 screen_read 确认；不对就当我记错了。"
+                )
+            memory.miss(app_key, target)
 
     # 第一层：OCR 读文字（对"只有文字不一样"的控件最有效，精度 10–15px）
     boxes = []
@@ -146,6 +212,15 @@ def _ui_find(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
         elif len(hits) == 1:
             picked = hits[0]
         if picked:
+            if memory is not None and app_key and win_rect:
+                memory.remember(
+                    app=app_key,
+                    target=target,
+                    text=picked["text"],
+                    center=(picked["cx"], picked["cy"]),
+                    window_rect=win_rect,
+                    box=picked["box"],
+                )
             return (
                 f"[ok] 「{target}」在 {picked['text']!r} 这里："
                 f"x {picked['box'][0]}–{picked['box'][2]}, y {picked['box'][1]}–{picked['box'][3]}"

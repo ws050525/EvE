@@ -14,6 +14,7 @@ import ctypes
 import ctypes.wintypes as wt
 import re
 import threading
+from pathlib import Path
 import time
 from typing import Any
 
@@ -129,6 +130,26 @@ def _force_foreground(hwnd: int) -> bool:
         if ok:
             return True
     return bool(user32.SetForegroundWindow(hwnd))
+
+
+def window_identity(hwnd: int) -> str:
+    """窗口的稳定身份：程序名 + 窗口类名。
+
+    不能用标题——标题会随文件改名、未保存状态（"*"）变化，
+    拿它当记忆的键，第二天就全对不上了。
+    """
+    try:
+        pid = wt.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        exe = Path(_pid_exe(int(pid.value))).name.lower() if pid.value else ""
+        buffer = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, buffer, 256)
+        klass = buffer.value
+        if not exe and not klass:
+            return ""
+        return f"{exe}|{klass}"
+    except Exception:
+        return ""
 
 
 def _window_state(hwnd: int) -> str:

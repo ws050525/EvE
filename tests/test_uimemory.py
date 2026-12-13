@@ -1,0 +1,137 @@
+"""界面长期记忆的测试：相对坐标、验证失败淘汰、跨程序隔离。
+
+刻意不依赖真实窗口：这一层是纯数据 + 纯算术，可以全部离线测。
+真机上的闭环（记住 → 下次裁小块验证 → 直接点击）在 .tmp 里的探针脚本里跑过。
+
+跑法： & 'D:\\python\\python.exe' tests\\test_uimemory.py
+"""
+
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from eve_core.uimemory import MAX_MISSES, UiMemory
+
+CHECKS = []
+
+WINDOW = (100, 50, 1100, 700)  # 1000 x 650
+
+
+def case(fn):
+    CHECKS.append(fn)
+    return fn
+
+
+def fresh() -> UiMemory:
+    folder = tempfile.mkdtemp()
+    return UiMemory(data_dir=folder, path=Path(folder) / "ui_memory.json")
+
+
+@case
+def remember_stores_relative_coordinates():
+    memory = fresh()
+    memory.remember("notepad.exe|Notepad", "文件", "文件", (120, 75), WINDOW)
+    spot = memory.recall("notepad.exe|Notepad", "文件")
+    assert spot is not None
+    # (120-100)/1000 = 0.02，(75-50)/650 ≈ 0.038
+    assert abs(spot.fx - 0.02) < 0.001, spot.fx
+    assert abs(spot.fy - 0.0385) < 0.002, spot.fy
+    assert memory.to_absolute(spot, WINDOW) == (120, 75)
+
+
+@case
+def relative_coordinates_survive_resize():
+    """窗口最大化/改尺寸之后，相对位置仍然指得对。"""
+    memory = fresh()
+    memory.remember("app.exe|Cls", "确定", "确定", (120, 75), WINDOW)
+    spot = memory.recall("app.exe|Cls", "确定")
+    bigger = (0, 0, 2000, 1300)
+    x, y = memory.to_absolute(spot, bigger)
+    assert (x, y) == (40, 50), (x, y)
+
+
+@case
+def lookup_ignores_case_and_spaces():
+    memory = fresh()
+    memory.remember("a.exe|A", "Save As", "Save As", (300, 200), WINDOW)
+    assert memory.recall("a.exe|A", "  save as ") is not None
+
+
+@case
+def different_apps_do_not_share():
+    memory = fresh()
+    memory.remember("a.exe|A", "文件", "文件", (150, 80), WINDOW)
+    assert memory.recall("b.exe|B", "文件") is None
+
+
+@case
+def coordinates_outside_window_are_not_stored():
+    memory = fresh()
+    memory.remember("a.exe|A", "按钮", "按钮", (9999, 9999), WINDOW)
+    assert memory.recall("a.exe|A", "按钮") is None
+
+
+@case
+def repeated_misses_evict_the_entry():
+    memory = fresh()
+    memory.remember("a.exe|A", "确定", "确定", (200, 100), WINDOW)
+    memory.miss("a.exe|A", "确定")
+    assert memory.recall("a.exe|A", "确定") is not None, "一次失败还不该删"
+    for _ in range(MAX_MISSES - 1):
+        memory.miss("a.exe|A", "确定")
+    assert memory.recall("a.exe|A", "确定") is None, "连续失败应当淘汰"
+
+
+@case
+def a_hit_resets_the_miss_counter():
+    memory = fresh()
+    memory.remember("a.exe|A", "确定", "确定", (200, 100), WINDOW)
+    memory.miss("a.exe|A", "确定")
+    memory.hit("a.exe|A", "确定")
+    memory.miss("a.exe|A", "确定")
+    assert memory.recall("a.exe|A", "确定") is not None, "重新用成功后不该被淘汰"
+
+
+@case
+def memory_survives_restart():
+    memory = fresh()
+    memory.remember("a.exe|A", "确定", "确定", (200, 100), WINDOW)
+    again = UiMemory(data_dir=memory.data_dir, path=memory.path)
+    spot = again.recall("a.exe|A", "确定")
+    assert spot is not None and spot.text == "确定"
+
+
+@case
+def crop_rect_wraps_the_spot_with_margin():
+    memory = fresh()
+    memory.remember("a.exe|A", "确定", "确定", (500, 300), WINDOW, box=(480, 290, 540, 310))
+    spot = memory.recall("a.exe|A", "确定")
+    left, top, right, bottom = memory.crop_rect(spot, WINDOW)
+    assert left < 500 < right and top < 300 < bottom
+    assert right - left >= 40 and bottom - top >= 24, (left, top, right, bottom)
+    # 不能裁出窗口之外
+    assert left >= WINDOW[0] and top >= WINDOW[1]
+    assert right <= WINDOW[2] and bottom <= WINDOW[3]
+
+
+def main() -> int:
+    failed = 0
+    for fn in CHECKS:
+        try:
+            fn()
+            print(f"  ok   {fn.__name__}")
+        except AssertionError as exc:
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {exc}")
+        except Exception as exc:
+            failed += 1
+            print(f"  ERR  {fn.__name__}: {type(exc).__name__}: {exc}")
+    total = len(CHECKS)
+    print(f"{total - failed}/{total} passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

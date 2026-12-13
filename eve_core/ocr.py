@@ -155,8 +155,53 @@ def read_boxes(path: Path, enhanced: bool = True) -> list[dict]:
     return boxes
 
 
+_REGION_CACHE: dict[str, list[dict]] = {}
+
+
+def read_boxes_region(path: Path, rect: tuple[int, int, int, int]) -> list[dict]:
+    """只认图里的一块区域（坐标是图片像素）。
+
+    验证"记忆里的位置还对不对"用这个：裁 100×40 的一小块去 OCR，
+    比整屏 OCR 快一个数量级，够判断那个文字还在不在。
+    """
+    if not available():
+        return []
+    left, top, right, bottom = [int(v) for v in rect]
+    if right - left < 4 or bottom - top < 4:
+        return []
+    key = f"{_content_key(Path(path), False)}:{left},{top},{right},{bottom}"
+    if key in _REGION_CACHE:
+        return [dict(item) for item in _REGION_CACHE[key]]
+    try:
+        from PIL import Image
+    except ImportError:
+        return []
+    try:
+        image = Image.open(path).crop((left, top, right, bottom))
+        target = (Path(".tmp") / "vision" / "ocr-region.png").resolve()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        image.save(target)
+        boxes = _read_boxes_uncached(target, enhanced=False)
+    except Exception:
+        return []
+    shifted = [
+        {
+            "text": b["text"],
+            "box": (b["box"][0] + left, b["box"][1] + top, b["box"][2] + left, b["box"][3] + top),
+            "cx": b["cx"] + left,
+            "cy": b["cy"] + top,
+        }
+        for b in boxes
+    ]
+    if len(_REGION_CACHE) >= 32:
+        _REGION_CACHE.pop(next(iter(_REGION_CACHE)))
+    _REGION_CACHE[key] = [dict(b) for b in shifted]
+    return shifted
+
+
 def clear_cache() -> None:
     _CACHE.clear()
+    _REGION_CACHE.clear()
 
 
 def _read_boxes_uncached(path: Path, enhanced: bool = True) -> list[dict]:

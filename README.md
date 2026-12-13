@@ -84,6 +84,22 @@ DeepSeek Flash 是多模态的（`/v1/models` 里 `input_modalities: ["text","im
 一张 1280×800 的截图约 **700 tokens**、2–4 秒。看图定位调用会带
 `thinking: disabled` + `effort: low`，不然推理模型会把 token 全花在"思考"上。
 
+### 界面记忆：找过一次就记住
+
+第一次操作某个软件要四处找；找过一次之后，下次应该直接落在那个位置上。
+
+- **记什么**：`(程序名 + 窗口类名, 要找的东西) → 相对窗口的坐标比例`。
+  存相对坐标而不是绝对坐标：窗口最大化、移动、改尺寸之后，相对位置不变。
+  键里**不放窗口标题**——标题会随文件名和"未保存 `*`"变化，第二天就全对不上。
+- **用之前先验证**：按记忆位置裁出一小块（控件周围留 24px 余量）跑一次 OCR，
+  确认那个文字还在那儿。对得上才点，而且这一步只认一小块，
+  比全屏 OCR 便宜一个数量级。
+- **会忘**：连续两次验证失败就删掉这条；条数上限 400（单程序 80），按最近使用淘汰。
+- 存在 `.data/ui_memory.json`，重启还在；`[app] ui_memory = false` 可关掉。
+
+实测（记事本，最大化）：第一次找「文件」570ms（走 OCR 并记住），
+第二次 243ms（裁小块验证后直接给坐标，**没有跑全屏 OCR**）。
+
 ### 为什么定位只给"大概区域"
 
 实测云端模型**说得出、指不准**：让它直接给像素坐标，会返回图外面的值
@@ -374,7 +390,7 @@ headless = true              # 需要人工登录时改 false
 纯逻辑与集成测试，不需要模型、不联网：
 
 ```powershell
-# 22 个文件 / 300 项
+# 23 个文件 / 309 项
 Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.FullName }
 ```
 
@@ -388,6 +404,7 @@ Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.
 | `test_voice` | 唤醒词、断句、各 TTS 后端接口齐备 |
 | `test_desktop` | 激活窗口不能改变窗口状态（最大化不能被取消） |
 | `test_ocr` | OCR 候选打分、同义行去重、"能否直接定案"的判断 |
+| `test_uimemory` | 界面记忆的相对坐标、验证失败淘汰、跨程序隔离 |
 | `test_intent` | 意图判档的边界（问句 vs 祈使、打平怎么办） |
 | `test_browser` / `test_vision` / `test_ocr` | 浏览器工具、视觉定位、OCR |
 | `test_checkpoint` / `test_project` / `test_shared` / `test_planning` | 断点、多文件资料、共享黑板、计划 |
@@ -457,6 +474,7 @@ Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.
 - [x] v0.40.0 `ui_find` 候选打分与去重：普通 OCR 够确定就不跑增强那遍（0.89s → 0.53s），
       明显更优的候选直接定案，省掉一次「让模型选编号」的往返
 - [x] v0.40.1 OCR 结果按图片内容缓存：同屏重复查找 206ms → 0.3ms；打分本身只占 0.3ms
+- [x] v0.41.0 界面长期记忆：找过一次的控件存相对坐标，下次裁小块验证后直接点（570ms → 243ms）
 - [ ] 下一步：把每次操作的步数压下来（记「语义动作」而不是坐标，回放时用 `ui_find` 重定位）
 - [ ] 打包：PyInstaller spec + 首次运行向导
 
