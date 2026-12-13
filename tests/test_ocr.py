@@ -156,6 +156,35 @@ def two_plausible_targets_are_not_decisive():
     assert not ocr.is_decisive(hits), "两个都说得通时应该让模型选"
 
 
+@case
+def same_image_is_read_once():
+    """同一张图第二次要走缓存：OCR 是 100ms 级，缓存是 0.3ms 级。"""
+    if not ocr.available():
+        print("     （本机没有 winsdk，跳过）")
+        return
+    from PIL import Image, ImageDraw
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "cache.png"
+        image = Image.new("RGB", (360, 120), "white")
+        ImageDraw.Draw(image).text((30, 40), "CACHE TEST", fill="black")
+        image.save(path)
+
+        ocr.clear_cache()
+        first = ocr.read_boxes(path, enhanced=False)
+        assert ocr._CACHE, "第一次读应该写进缓存"
+        second = ocr.read_boxes(path, enhanced=False)
+        assert [b["text"] for b in first] == [b["text"] for b in second]
+
+        # 内容变了（另存一份改了像素）就必须重新读，不能拿旧缓存
+        image2 = Image.new("RGB", (360, 120), "white")
+        ImageDraw.Draw(image2).text((30, 40), "OTHER", fill="black")
+        changed = Path(tmp) / "cache2.png"
+        image2.save(changed)
+        ocr.read_boxes(changed, enhanced=False)
+        assert len(ocr._CACHE) >= 2, "不同内容应该是两个缓存项"
+
+
 def main() -> int:
     failed = 0
     for fn in CHECKS:

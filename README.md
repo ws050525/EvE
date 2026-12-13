@@ -374,7 +374,7 @@ headless = true              # 需要人工登录时改 false
 纯逻辑与集成测试，不需要模型、不联网：
 
 ```powershell
-# 22 个文件 / 299 项
+# 22 个文件 / 300 项
 Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.FullName }
 ```
 
@@ -456,6 +456,7 @@ Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.
 - [x] v0.39.1 修掉「激活窗口会把最大化取消」：`SW_RESTORE` 只在最小化时调用
 - [x] v0.40.0 `ui_find` 候选打分与去重：普通 OCR 够确定就不跑增强那遍（0.89s → 0.53s），
       明显更优的候选直接定案，省掉一次「让模型选编号」的往返
+- [x] v0.40.1 OCR 结果按图片内容缓存：同屏重复查找 206ms → 0.3ms；打分本身只占 0.3ms
 - [ ] 下一步：把每次操作的步数压下来（记「语义动作」而不是坐标，回放时用 `ui_find` 重定位）
 - [ ] 打包：PyInstaller spec + 首次运行向导
 

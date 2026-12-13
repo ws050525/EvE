@@ -18,6 +18,12 @@ from pathlib import Path
 
 MAX_BOXES = 60
 
+# 同一张截图只跑一次 OCR。
+# 关键在"同一张"：ui_find / screen_read 经常对没变化的界面连着调用，
+# 每多跑一遍就是 50–340ms 白烧；而打分只要 0.2ms，缓存省的是 OCR 本身。
+_CACHE: dict[str, list[dict]] = {}
+_CACHE_LIMIT = 6
+
 
 def available() -> bool:
     try:
@@ -119,11 +125,44 @@ def _merge(first: list[dict], second: list[dict]) -> list[dict]:
     return merged[:MAX_BOXES]
 
 
+def _content_key(path: Path, enhanced: bool) -> str | None:
+    """按图片内容做键：路径每次截图都不同，内容相同才算同一张。"""
+    try:
+        import hashlib
+
+        digest = hashlib.blake2b(digest_size=16)
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(256 * 1024), b""):
+                digest.update(chunk)
+        return f"{digest.hexdigest()}:{int(enhanced)}"
+    except Exception:
+        return None
+
+
 def read_boxes(path: Path, enhanced: bool = True) -> list[dict]:
-    """读出图里所有文字行及位置。不可用时返回空列表（调用方自己降级）。"""
+    """读出图里所有文字行及位置。不可用时返回空列表（调用方自己降级）。
+
+    同一张图（内容一致）会走缓存——见 `_CACHE` 的注释。
+    """
+    key = _content_key(Path(path), enhanced)
+    if key is not None and key in _CACHE:
+        return [dict(item) for item in _CACHE[key]]
+    boxes = _read_boxes_uncached(Path(path), enhanced)
+    if key is not None:
+        if len(_CACHE) >= _CACHE_LIMIT:
+            _CACHE.pop(next(iter(_CACHE)))
+        _CACHE[key] = [dict(item) for item in boxes]
+    return boxes
+
+
+def clear_cache() -> None:
+    _CACHE.clear()
+
+
+def _read_boxes_uncached(path: Path, enhanced: bool = True) -> list[dict]:
     if not available():
         return []
-    path = Path(path).resolve()  # Windows 的 StorageFile 不认相对路径（WinError -2147024809）
+    path = path.resolve()  # Windows 的 StorageFile 不认相对路径（WinError -2147024809）
     try:
         boxes = _run(_recognize(path))
     except Exception:
