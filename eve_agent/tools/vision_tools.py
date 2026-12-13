@@ -124,23 +124,34 @@ def _ui_find(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
 
     # 第一层：OCR 读文字（对"只有文字不一样"的控件最有效，精度 10–15px）
     boxes = []
+    hits: list[dict] = []
     try:
-        boxes = ocr.read_boxes(shot.path)
+        # 先只跑一遍原图 OCR：够确定就不跑"放大加对比度"那第二遍（省约 200–300ms）
+        boxes = ocr.read_boxes(shot.path, enhanced=False)
+        hits = ocr.rank(boxes, target)
+        if not (hits and ocr.is_decisive(hits)):
+            detailed = ocr.read_boxes(shot.path, enhanced=True)
+            if len(detailed) > len(boxes):
+                boxes = detailed
+                hits = ocr.rank(boxes, target)
     except Exception:
-        boxes = []
+        boxes, hits = [], []
     if boxes:
-        hits = ocr.find_text(boxes, target)
         picked = None
-        if len(hits) == 1:
+        if hits and ocr.is_decisive(hits):
+            # 第一条明显更靠谱：直接给坐标，省掉一次"让模型选编号"的往返
             picked = hits[0]
         elif len(hits) > 1:
-            picked = _pick_from_text(provider, target, hits[:8])
+            picked = _pick_from_text(provider, target, hits)
+        elif len(hits) == 1:
+            picked = hits[0]
         if picked:
             return (
                 f"[ok] 「{target}」在 {picked['text']!r} 这里："
                 f"x {picked['box'][0]}–{picked['box'][2]}, y {picked['box'][1]}–{picked['box'][3]}"
                 f"（{where}，靠 OCR 认字找到的，精度约 10px）\n"
                 f"点击中心：mouse_click({picked['cx']}, {picked['cy']})\n"
+                f"（候选 {len(hits)} 条，匹配度 {picked.get('score', 0)}）\n"
                 f"点完用 screen_read 确认，没中就换 ui_find 的下一层（把 target 换个说法再试）。"
             )
         lines.append(f"OCR 找到了 {len(boxes)} 行文字，但没有和「{target}」对得上的")

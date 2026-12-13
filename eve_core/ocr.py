@@ -155,3 +155,161 @@ def find_text(boxes: list[dict], target: str) -> list[dict]:
             scored.append((hit, item))
     scored.sort(key=lambda pair: -pair[0])
     return [item for _score, item in scored]
+
+
+# ---------------------------------------------------------------------------
+# 候选打分：OCR 没有置信度，就用"文字吻合度 + 控件几何"自己算一个权重
+# ---------------------------------------------------------------------------
+#
+# Windows.Media.Ocr 只给 text 和 bounding_rect，**没有 confidence**（实测确认）。
+# 所以"按 OCR 权重过滤"只能换成两件能算的事：
+#   1. 文字吻合度：完全相等 > 目标被包含（越短越像控件）> 字符覆盖率
+#   2. 几何合理性：一个可点标签通常 12–48px 高、宽度不超过高度的几倍；
+#      又宽又扁的多半是段落，点它没意义
+# 这两条加起来就能把"整段话里恰好有几个字对得上"的假阳性压掉。
+
+MAX_CANDIDATES = 6
+MIN_SCORE = 0.9
+
+
+def _norm(text: str) -> str:
+    """去空格，全角标点归一：OCR 会把「，」认成「．」或「，」，比较时别较真。"""
+    table = str.maketrans("，。：；！？（）【】「」", ",.:;!?()[]()")
+    return (text or "").translate(table).replace(" ", "").strip()
+
+
+def _geometry_ok(item: dict) -> bool:
+    left, top, right, bottom = item["box"]
+    width, height = right - left, bottom - top
+    if height < 8 or height > 72:
+        return False
+    if width < 6:
+        return False
+    # 又宽又扁 = 一行正文，不是控件
+    if width > height * 8 + 120:
+        return False
+    return True
+
+
+def score(item: dict, target: str) -> float:
+    """给一条 OCR 结果打分。0 表示不相关。"""
+    text = _norm(item.get("text", ""))
+    want = _norm(target)
+    if not text or not want:
+        return 0.0
+
+    if text == want:
+        base = 4.0
+    elif want in text:
+        # 被包住：越接近整行越像控件标签，越长越可能是一段话
+        ratio = len(want) / max(1, len(text))
+        base = 2.2 + 1.4 * ratio
+    else:
+        chars = set(want)
+        cover = sum(1 for c in chars if c in text) / max(1, len(chars))
+        if cover < 0.6:
+            return 0.0
+        base = 0.6 + 1.4 * cover
+
+    if _geometry_ok(item):
+        base += 0.35          # 尺寸像控件，加一点
+    else:
+        base *= 0.4           # 尺寸不像控件（段落/状态栏小字），大幅折价
+    return base
+
+
+def _iou(a: tuple, b: tuple) -> float:
+    ax1, ay1, ax2, ay2 = a
+    bx1, by1, bx2, by2 = b
+    left, top = max(ax1, bx1), max(ay1, by1)
+    right, bottom = min(ax2, bx2), min(ay2, by2)
+    if right <= left or bottom <= top:
+        return 0.0
+    inter = (right - left) * (bottom - top)
+    area_a = max(1, (ax2 - ax1) * (ay2 - ay1))
+    area_b = max(1, (bx2 - bx1) * (by2 - by1))
+    return inter / (area_a + area_b - inter)
+
+
+def _dedupe(items: list[dict]) -> list[dict]:
+    """同一行被两次 OCR 认出来时，位置差一两像素、标点也可能不同。
+
+    判重不能只看文字相等（"输入“" vs "输入，，，"；句末"。"/"。"），
+    要看**框是否几乎重合**：同一物理行的 IoU 通常 > 0.8，
+    不同行几乎不可能重合。重合时留文字更完整的那条。
+    """
+    kept: list[dict] = []
+    for item in items:
+        duplicate = False
+        for index, other in enumerate(kept):
+            if _same_line(item["box"], other["box"]):
+                if len(item.get("text", "")) > len(other.get("text", "")):
+                    kept[index] = item
+                duplicate = True
+                break
+        if not duplicate:
+            kept.append(item)
+    return kept
+
+
+def _same_line(a: tuple, b: tuple) -> bool:
+    """两个框是不是同一条文字行。
+
+    OCR 两遍经常给出长度不同的结果（"HelloTarget" vs "Hello Target XYZ"），
+    IoU 可能只有 0.5，但它们在**同一行、彼此包含**——按重叠比例判更稳。
+    """
+    if _iou(a, b) >= 0.5:
+        return True
+    ax1, ay1, ax2, ay2 = a
+    bx1, by1, bx2, by2 = b
+    v_overlap = min(ay2, by2) - max(ay1, by1)
+    h_overlap = min(ax2, bx2) - max(ax1, bx1)
+    if v_overlap <= 0 or h_overlap <= 0:
+        return False
+    min_h = max(1, min(ay2 - ay1, by2 - by1))
+    min_w = max(1, min(ax2 - ax1, bx2 - bx1))
+    return v_overlap / min_h >= 0.7 and h_overlap / min_w >= 0.6
+
+
+def rank(boxes: list[dict], target: str, limit: int = MAX_CANDIDATES) -> list[dict]:
+    """按匹配度排序的候选，附带 score 字段。
+
+    和 find_text 的区别：会丢掉几何不合理的段落、去掉重复行、
+    并且**保留分数**——调用方可以据此判断"第一个是不是明显更靠谱"，
+    靠谱就不用再多花一次模型调用去选。
+    """
+    scored: list[dict] = []
+    for item in _dedupe(list(boxes or [])):
+        value = score(item, target)
+        if value < MIN_SCORE:
+            continue
+        scored.append({**item, "score": round(value, 2)})
+    scored.sort(key=lambda it: (-it["score"], it["box"][1], it["box"][0]))
+    return scored[:limit]
+
+
+def is_decisive(hits: list[dict], ratio: float = 1.35) -> bool:
+    """第一条是不是明显优于第二条——是的话就别再花一次模型调用来选了。
+
+    判断依据有三条，满足任一即可：
+    1. 只有一条候选；
+    2. 前两条**文字相同或互相包含**（重复的同一句话，语义上没有歧义）；
+    3. 第一条分数够高，且比第二条高出一个身位。
+    """
+    if not hits:
+        return False
+    if len(hits) == 1:
+        return True
+    first = _norm(hits[0].get("text", ""))
+    second = _norm(hits[1].get("text", ""))
+    if first and second:
+        # 只把"几乎同一句话"当重复：「保存」和「保存并关闭」是两个不同按钮，
+        # 长度差太多就不能替模型拍板
+        shorter, longer = sorted((first, second), key=len)
+        same_line = shorter == longer or (
+            shorter in longer and len(longer) <= len(shorter) * 1.4
+        )
+        if same_line:
+            return True
+    top, other = hits[0]["score"], hits[1]["score"]
+    return top >= 2.4 and top >= other * ratio

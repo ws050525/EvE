@@ -92,6 +92,70 @@ def real_ocr_reads_a_rendered_label():
         assert "PLAY" in text or "ALL" in text, text
 
 
+# ---------------------------------------------------------------------------
+# 候选打分：Windows OCR 没有置信度，只能靠"文字吻合 + 几何合理"自己算
+# ---------------------------------------------------------------------------
+
+
+def wide_box(text, x, y, width=620, height=22):
+    """一行正文：又宽又扁，不该被当成控件。"""
+    return {"text": text, "box": (x, y, x + width, y + height),
+            "cx": x + width // 2, "cy": y + height // 2}
+
+
+@case
+def rank_prefers_short_label_over_paragraph():
+    boxes = [
+        wide_box("我打算建两个子文件夹，把图片和文档分别挪进去", 100, 300),
+        box("动手吧", 900, 500),
+    ]
+    hits = ocr.rank(boxes, "动手吧")
+    assert hits[0]["text"] == "动手吧", hits
+    assert hits[0]["score"] >= 3.0, hits[0]["score"]
+    assert ocr.is_decisive(hits), "明显更优时不该再花一次模型调用"
+
+
+@case
+def rank_scores_are_sorted_and_capped():
+    boxes = [box(f"按钮{i}", 40 * i, 100) for i in range(20)]
+    hits = ocr.rank(boxes, "按钮")
+    assert len(hits) <= ocr.MAX_CANDIDATES
+    scores = [h["score"] for h in hits]
+    assert scores == sorted(scores, reverse=True), scores
+
+
+@case
+def dedupe_merges_same_line_with_different_text():
+    """OCR 两遍常给出长度不同的同一行（"HelloTarget" / "Hello Target XYZ"）。"""
+    first = {"text": "HelloTarget", "box": (100, 200, 240, 220), "cx": 170, "cy": 210}
+    second = {"text": "Hello Target XYZ", "box": (100, 199, 380, 221), "cx": 240, "cy": 210}
+    merged = ocr._dedupe([first, second])
+    assert len(merged) == 1, merged
+    assert merged[0]["text"] == "Hello Target XYZ", "合并时应保留文字更完整的那条"
+
+
+@case
+def dedupe_keeps_different_lines():
+    a = {"text": "确定", "box": (100, 200, 160, 220), "cx": 130, "cy": 210}
+    b = {"text": "确定", "box": (100, 400, 160, 420), "cx": 130, "cy": 410}
+    assert len(ocr._dedupe([a, b])) == 2
+
+
+@case
+def identical_texts_are_not_ambiguous():
+    a = box("发送", 100, 300)
+    b = box("发送", 700, 300)
+    hits = ocr.rank([a, b], "发送")
+    assert ocr.is_decisive(hits), "同一句话出现两次，语义上没有歧义"
+
+
+@case
+def two_plausible_targets_are_not_decisive():
+    hits = [{"text": "保存", "score": 2.6, "box": (0, 0, 40, 20), "cx": 20, "cy": 10},
+            {"text": "保存并关闭", "score": 2.4, "box": (0, 40, 90, 60), "cx": 45, "cy": 50}]
+    assert not ocr.is_decisive(hits), "两个都说得通时应该让模型选"
+
+
 def main() -> int:
     failed = 0
     for fn in CHECKS:

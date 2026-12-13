@@ -374,7 +374,7 @@ headless = true              # 需要人工登录时改 false
 纯逻辑与集成测试，不需要模型、不联网：
 
 ```powershell
-# 22 个文件 / 293 项
+# 22 个文件 / 299 项
 Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.FullName }
 ```
 
@@ -387,6 +387,7 @@ Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.
 | `test_persona` / `test_soul` / `test_macros` | 人格状态机、灵魂文件、语义动作回放 |
 | `test_voice` | 唤醒词、断句、各 TTS 后端接口齐备 |
 | `test_desktop` | 激活窗口不能改变窗口状态（最大化不能被取消） |
+| `test_ocr` | OCR 候选打分、同义行去重、"能否直接定案"的判断 |
 | `test_intent` | 意图判档的边界（问句 vs 祈使、打平怎么办） |
 | `test_browser` / `test_vision` / `test_ocr` | 浏览器工具、视觉定位、OCR |
 | `test_checkpoint` / `test_project` / `test_shared` / `test_planning` | 断点、多文件资料、共享黑板、计划 |
@@ -453,6 +454,8 @@ Get-ChildItem tests -Filter *.py | ForEach-Object { & 'D:\python\python.exe' $_.
 - [x] v0.38.1 界面截图入库（`docs/images/ui` + `docs/UI.md`），README 对齐现状
 - [x] v0.39.0 README 重写对齐 v0.38；`eve_tts.py` 支持 `--backend` 与真实的后端体检
 - [x] v0.39.1 修掉「激活窗口会把最大化取消」：`SW_RESTORE` 只在最小化时调用
+- [x] v0.40.0 `ui_find` 候选打分与去重：普通 OCR 够确定就不跑增强那遍（0.89s → 0.53s），
+      明显更优的候选直接定案，省掉一次「让模型选编号」的往返
 - [ ] 下一步：把每次操作的步数压下来（记「语义动作」而不是坐标，回放时用 `ui_find` 重定位）
 - [ ] 打包：PyInstaller spec + 首次运行向导
 
