@@ -82,15 +82,32 @@ def markdown_and_kaomoji_still_cleaned():
 
 
 @case
-def urls_lose_protocol_and_say_three_w():
-    """播报网址：不念协议头，www 说成"三w"，路径查询串不念。"""
+def urls_become_web_link():
+    """播报网址：整串念没意义，直接说"网页链接"（协议头、域名、参数都不念）。"""
     spoken = clean_for_speech("打开 https://www.baidu.com 就行")
-    assert "https" not in spoken, spoken
-    assert "三w点baidu点com" in spoken, spoken
-    # 域名里的数字逐位念，点也要念出来
-    assert clean_for_speech("参考 http://163.com/a?b=1 这个") == "参考 一六三点com 这个"
-    assert "三w" not in clean_for_speech("ww.example.com 和 w3.org")
-    assert "三w" not in clean_for_speech("只有一个 w 的 ws 不算")
+    assert "https" not in spoken and "baidu" not in spoken, spoken
+    assert "网页链接" in spoken, spoken
+    assert clean_for_speech("参考 http://163.com/a?b=1 这个") == "参考 网页链接 这个"
+    assert "网页链接" in clean_for_speech("ww.example.com 和 w3.org")
+    assert "只有一个 w 的 ws 不算" == clean_for_speech("只有一个 w 的 ws 不算")
+
+
+@case
+def speech_cleaning_handles_tables_paths_and_symbols():
+    table = "| 平台 | 会员 |\n| --- | --- |\n| 腾讯 | 需要 |"
+    spoken = clean_for_speech(table)
+    assert "|" not in spoken and "---" not in spoken, spoken
+    assert "平台" in spoken and "腾讯" in spoken, spoken
+
+    path = clean_for_speech("保存在 D:/work/report.docx")
+    assert "D:" not in path and "docx" not in path, path
+    assert "文件" in path
+
+    sym = clean_for_speech("a × b = c，25℃，3.5km")
+    assert "乘" in sym and "等于" in sym and "摄氏度" in sym and "公里" in sym, sym
+
+    mail = clean_for_speech("联系 a@b.com")
+    assert "邮箱地址" in mail and "@" not in mail, mail
 
 
 

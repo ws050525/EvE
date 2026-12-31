@@ -36,6 +36,10 @@ class EdgeTts:
     """Edge 神经语音的薄封装。"""
 
     stream_playback = False
+    # 整段一次合成：Edge 每次请求都要重新握手（实测 2.4–7.4 秒），
+    # 按句切会让句间空等 5–6 秒；整段一次请求 3.65 秒就能出 11.5 秒音频，
+    # 标点处的停顿由 Edge 自己处理，更自然。
+    whole_text = True
 
     def __init__(
         self,

@@ -175,6 +175,23 @@ class MessageRow(QWidget):
 
     def set_text(self, text: str) -> None:
         self._text = text
+        # 带 markdown 结构（表格/加粗/标题/列表）时渲染成富文本，
+        # 否则纯文本模式下表格会被 QLabel 折成乱序的一团。
+        from .markdown import has_table, looks_like_markdown, render_markdown
+
+        if looks_like_markdown(text):
+            if has_table(text):
+                self.bubble.setWordWrap(True)
+                self.bubble.setMinimumWidth(0)
+                self.bubble.setFixedWidth(MAX_BUBBLE)
+            else:
+                self._fit_width(text)
+            self.bubble.setTextFormat(Qt.RichText)
+            self.bubble.setText(render_markdown(text))
+            self.bubble.ensurePolished()
+            self.bubble.updateGeometry()
+            return
+
         self._fit_width(text)
         # 文本照原样显示；带网址时才转成富文本，让链接可点
         from .links import has_url, linkify

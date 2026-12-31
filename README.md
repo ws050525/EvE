@@ -99,7 +99,7 @@ tests/        纯逻辑测试（不需要模型、不联网）
 
 ## 当前版本
 
-**v0.46.0** — 界面记忆会过期：软件更新后整组作废，90 天不用自动清掉。
+**v0.47.0** — 语音播报整段合成（消掉句间 5–6 秒空档）、网址/符号/表格的播报清洗、聊天里的 markdown 表格渲染。
 
 完整版本历程（从 v0.1 起）见 [docs/history/versions.md](docs/history/versions.md)，
 全部标签见 [Tags](https://github.com/ws050525/EvE/tags)。
@@ -107,7 +107,7 @@ tests/        纯逻辑测试（不需要模型、不联网）
 ## 开发
 
 ```powershell
-# 23 个文件 / 330 项，纯逻辑，不需要模型也不联网
+# 24 个文件 / 337 项，纯逻辑，不需要模型也不联网
 Get-ChildItem tests -Filter *.py | ForEach-Object { python $_.FullName }
 ```
 

@@ -73,16 +73,59 @@ _FILENAME = re.compile(
 )
 
 
+# markdown 表格分隔行（| --- | :---: |）念出来全是噪音
+_TABLE_SEP = re.compile(r"(?m)^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$")
+# 文件的完整路径（盘符 / UNC / 带斜杠的相对路径）→ 说"文件"，别念一串英文数字
+_FULL_PATH = re.compile(
+    r"(?i)(?:[a-z]:[\\/]|\\\\|(?:[\w.-]+[\\/]){1,})[^\s，。！？；、）】\"']*"
+)
+# 常见符号的读法
+_SYMBOLS = {
+    "→": "，", "←": "，", "↔": "到", "⇒": "，", "➜": "，",
+    "×": "乘", "÷": "除以", "±": "正负", "≈": "约",
+    "≤": "小于等于", "≥": "大于等于", "≠": "不等于",
+    "℃": "摄氏度", "°": "度", "&": "和", "@": "艾特", "=": "等于",
+}
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_UNITS = (
+    (re.compile(r"(?i)(?<=\d)\s*km\b"), "公里"),
+    (re.compile(r"(?i)(?<=\d)\s*kg\b"), "公斤"),
+    (re.compile(r"(?i)(?<=\d)\s*cm\b"), "厘米"),
+    (re.compile(r"(?i)(?<=\d)\s*mm\b"), "毫米"),
+    (re.compile(r"(?i)(?<=\d)\s*ml\b"), "毫升"),
+    (re.compile(r"(?i)(?<=\d)\s*g\b"), "克"),
+)
+
+
+def _clean_table_rows(text: str) -> str:
+    """把 markdown 表格行读成"平台，会员，腾讯，需要"这样的句子。"""
+    lines = []
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if "|" in stripped:
+            cells = [c.strip() for c in stripped.strip("|").split("|")]
+            cells = [c for c in cells if c]
+            if cells:
+                lines.append("，".join(cells))
+                continue
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def clean_for_speech(text: str) -> str:
     """把回复整理成适合朗读的句子。
 
-    回复里常有 markdown 符号、代码块、颜文字，直接念会变成"星号星号"。
+    回复里常有 markdown 符号、代码块、颜文字、表格、网址、路径，
+    直接念会变成"星号星号""斜杠斜杠"——整段清掉或换成自然的说法。
     """
     text = str(text or "")
     text = text.replace("\r", "\n")
     # 代码块整段丢掉：念代码没有意义，只会拖长播报
     text = re.sub(r"```.*?```", "，", text, flags=re.S)
     text = re.sub(r"`([^`]*)`", r"\1", text)
+    # 表格：先删分隔行，再把 | 单元格转成逗号（在 _MD 删掉 | 之前做）
+    text = _TABLE_SEP.sub("", text)
+    text = _clean_table_rows(text)
     text = _LINK.sub(r"\1", text)
     text = _KAOMOJI.sub("", text)
     text = _EMOJI.sub("", text)
@@ -97,11 +140,20 @@ def clean_for_speech(text: str) -> str:
     text = re.sub(r"。{2,}", "。", text)
     text = re.sub(r"[，。]{2,}", "，", text)
     text = text.strip("，。 ")
+    # 网址：整串念没意义 → "网页链接"（协议头、路径、参数都省掉）。
+    # 必须在"路径/文件名"替换之前做，否则 https:// 会被路径规则切碎。
+    text = _PROTO.sub("", text)
+    text = _EMAIL.sub("邮箱地址", text)
+    text = _URL_TOKEN.sub("网页链接", text)
+    # 常见符号的读法
+    for symbol, spoken in _SYMBOLS.items():
+        text = text.replace(symbol, spoken)
+    for pattern, unit in _UNITS:
+        text = pattern.sub(unit, text)
+    # 完整路径 → "文件"（在文件名规则之前处理，否则盘符和目录名会被念出来）
+    text = _FULL_PATH.sub("文件", text)
     # 文件名不念（"report_2026.xlsx" 会念成一串英文加数字），换成"文件"
     text = _FILENAME.sub("文件", text)
-    # 网址：先去协议头（黑名单），再把 www 说成 三w、域名数字逐位念
-    text = _PROTO.sub("", text)
-    text = _URL_TOKEN.sub(_speak_domain, text)
     # 阿拉伯数字转中文读法：CosyVoice 的文本前端没装，123 会被念成英文
     text = normalize_numbers(text)
 
@@ -300,6 +352,7 @@ class PlaybackSession:
         self._cond = threading.Condition()
         self._pending: list[str] = []
         self._splitter = SentenceStreamer()
+        self._whole = ""  # whole_text 引擎：文本先攒着，close 时一次性送合成
         self._audio: queue.Queue = queue.Queue()
         self._closed = False
         self._cancelled = False
@@ -316,7 +369,10 @@ class PlaybackSession:
         with self._cond:
             if self._closed or self._cancelled:
                 return
-            self._pending.extend(self._splitter.push(text))
+            if getattr(self.engine, "whole_text", False):
+                self._whole += text
+            else:
+                self._pending.extend(self._splitter.push(text))
             self._cond.notify_all()
 
     def close(self) -> None:
@@ -325,7 +381,12 @@ class PlaybackSession:
             if self._closed:
                 return
             self._closed = True
-            self._pending.extend(self._splitter.flush())
+            if getattr(self.engine, "whole_text", False):
+                if self._whole.strip():
+                    self._pending.append(self._whole)
+                self._whole = ""
+            else:
+                self._pending.extend(self._splitter.flush())
             self._cond.notify_all()
 
     def cancel(self) -> None:
