@@ -37,6 +37,12 @@ CHAT_WORDS = (
     "什么意思", "为什么", "怎么理解", "是什么",
 )
 
+# 定时 / 提醒：用户说“每天九点提醒我…”时，chat 档没有工具，得先切到有调度工具的档位
+SCHEDULE_WORDS = (
+    "提醒", "定时", "闹钟", "日程", "每天", "每日", "每周", "每月",
+    "工作日", "每隔", "到点",
+)
+
 
 def _hits(text: str, words: tuple[str, ...]) -> int:
     lowered = text.lower()
@@ -56,12 +62,16 @@ def classify_mode(text: str) -> str | None:
     chat_hits = _hits(cleaned, CHAT_WORDS)
     desktop_hits = _hits(cleaned, DESKTOP_WORDS)
     work_hits = _hits(cleaned, WORK_WORDS)
+    schedule_hits = _hits(cleaned, SCHEDULE_WORDS)
 
     # 问句式闲聊优先： "这是什么意思" 不该被当成工作
     if chat_hits and chat_hits >= max(desktop_hits, work_hits):
         return "chat"
 
     if desktop_hits == 0 and work_hits == 0:
+        # “每天早上九点提醒我喝水”没有任何桌面 / 写作关键词，但显然要调调度工具
+        if schedule_hits:
+            return "work"
         # "帮我…"这种祈使句就算短，也多半是要干活，别当成闲聊
         if any(word in cleaned for word in ("帮我", "给我", "替我", "帮忙")):
             return None

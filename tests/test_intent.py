@@ -72,6 +72,14 @@ def desktop_wins_on_tie():
     assert classify_mode("整理文件夹里的文档") == "desktop"
 
 
+@case
+def schedule_requests_get_tool_mode():
+    # chat 档没有工具；定时请求必须切到带调度工具的档位
+    assert classify_mode("每天早上九点提醒我喝水") == "work"
+    assert classify_mode("明天下午三点提醒我开会") == "work"
+    assert classify_mode("每周五下午五点提醒我写周报") == "work"
+
+
 def main() -> int:
     failed = 0
     for fn in CHECKS:

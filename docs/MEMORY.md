@@ -1,4 +1,4 @@
-# EVE 记忆报告（截至 v0.50.0）
+# EVE 记忆报告（截至 v0.51.0）
 
 > 给下一个对话用：读完这份就能接手，不用翻聊天记录。
 > 这份是**对话总结**，不是交接清单；上一版留下的 `docs/HANDOFF.md` 已删（内容并进这份）。
@@ -10,7 +10,7 @@
 一个本地优先的个人 agent：**本地模型陪聊 + 操作电脑，云端模型干重活**。
 
 - 仓库：https://github.com/ws050525/EvE （分支 `main`）
-- 当前版本：`0.50.0`（`eve_core/version.py`），最新标签 `v0.50.0`
+- 当前版本：`0.51.0`（`eve_core/version.py`），最新标签 `v0.51.0`
 - 工作目录：`D:\1\EVE`
 
 ## 2. 环境（容易踩的坑）
@@ -1592,6 +1592,64 @@ close 时整段作为一个任务送合成——不再逐句发请求。实测�
 **路线图**：新增 `docs/ROADMAP.md`，记录使用优化 / Agent 优化的候选顺序。
 **安全模式**按用户要求只记入后续计划、当前暂缓；将来只做授权、范围白名单、确认、
 审计与报告这套合规能力，不做绕过模型安全策略的"破甲"。
+
+### 41. 定时任务与主动提醒（v0.51.0）
+
+目标：让 24 小时在线从"等用户叫"变成"到点自己做事"。用户可以用自然语言创建，
+不需要手改 JSON 或配置。
+
+**核心**（新模块 `eve_core/scheduler.py`）
+
+- 数据落 `.data/schedules.json`（原子写、线程锁，损坏文件会改名为 `.json.bad` 留底）；
+  每次操作从磁盘读，多个 Agent 线程和界面看到同一份计划。
+- 字段：标题、prompt、kind（`reminder` 只通知 / `task` 交给 Agent）、repeat
+  （`once` / `daily` / `weekly` / `weekdays`）、time（HH:MM）、weekday（1=周一…7=周日）、
+  date、mode、enabled、next_run、last_run、last_status、last_result。
+- `compute_next()` 本地 naive 时间，严格晚于 `after`；`due()` 取到点且未过期的；
+  `claim()` 认领并推进 next_run（一次性任务自动停用）；`mark_result()` 只记结果不改日程。
+- **错过规则**：恢复后只补跑 24 小时以内的那一次；超过的记 `missed` 并跳到下一次，
+  一次性任务自动停用。宽限用 `GRACE_MINUTES = 1440`，GUI 每轮先 `expire_stale()` 再 `due()`。
+
+**Agent 工具**（新模块 `eve_agent/tools/schedule_tools.py`，已注册并加入 desktop / work 的 tools）
+
+- `schedule_add(title, prompt, kind, repeat, time[, date, weekday, mode])`：低风险、可逆，不弹确认；
+  校验时间格式、weekly 必填 weekday、once 必填将来的 date、task 的 mode 必须在配置里。
+- `schedule_list()` / `schedule_remove(id)` / `schedule_toggle(id, enabled)`。
+- 描述里明确：`reminder` 只提醒，`task` 到点实际执行并消耗额度；绝对日期由模型按当前日期换算。
+- `eve_core/intent.py`：新增 `SCHEDULE_WORDS`；没有其它桌面/工作信号时，含"提醒/每天/每周…"的请求
+  自动切到 work 档（chat 档没有工具）。遵守既有的"任务已有对话就不自动切档"约束。
+
+**界面投递**（`eve_ui/main_window.py`）
+
+- `__init__` 建 `QTimer` 每 5 秒 `_check_schedules()`，启动 2 秒后先查一次。
+- `reminder`：`store.claim(status="notified")` → 托盘通知「伊芙提醒」；球可见时飘"到点了"；
+  主窗可见时在当前对话加一条 `⏰ 提醒：…` 注释。
+- `task`：`_spawn_task(mode=item.mode, request=item.prompt)` 开一个**非当前**任务；标
+  `task.schedule_id`、标题 `定时 · <title>`、先加说明再发请求；`_set_busy(True, tid)` 让任务条显示忙碌。
+  不切当前任务、不抢焦点；完成后走原有的非当前任务通知。
+- `Task` 增加 `schedule_id`；`AgentBridge` 增加可选 `mode`，`AgentWorker.start()` 用
+  `Agent(cfg, self._mode or cfg.default_mode)` —— 顺带修了「新任务始终用 default_mode 启动」的旧问题。
+- **旧 bug 修复**：非当前任务在 `_on_replied` / `_on_failed` 之前没有 `_set_busy(False, tid)`，
+  导致后台任务永远占着 `MAX_RUNNING` 槽位。现在两个分支都会清掉。
+- 定时任务完成 / 失败后 `_finish_schedule_task()` 调 `mark_result()` 写回 last_status 和摘要；
+  被停止 / 到步数上限的回复记为 `cancelled` / `interrupted`。
+- `_quit_app` / `shutdown_agent` 会停掉轮询定时器。并发满时任务留在 due，下一轮重试；
+  档位不存在等投递异常会 claim 成 error，避免每 5 秒重复报错。
+
+**验证**：
+
+- `test_scheduler.py` 9 项：daily/weekly/weekdays/once 时间计算、非法输入、落盘、claim 推进、
+  一次性停用、24 小时错过跳过、启停删除、四个工具调用。
+- `test_intent.py` 新增 1 项：提醒类请求会进 work 档；测试总数 28 文件 / 354 项。
+- 真实 Qt 探针（临时数据目录，模型回复用桩替代）：到点提醒收到「伊芙提醒」；到期 task
+  被创建为 `定时 · 科技新闻`，`Agent` 实际以 `work` 档启动，完成后 `busy=False`、
+  计划 `last_status=done`、结果摘要写回。
+- **真实模型端到端**：临时目录复制 Key，向 work 档发送「帮我加一条每天09:00的提醒：起来喝杯水」，
+  DeepSeek 调用 `schedule_add`（title=喝水, kind=reminder, repeat=daily, time=09:00），
+  落盘一条 `sch-0001`，下次触发 2027-01-01 09:00；没有触碰真实 `.data`。
+- 尚未在真实模型下验证 `kind=task` 的创建；执行侧已由工具单测 + Qt 投递探针覆盖。
+- 只在 GUI 运行时触发；电脑睡眠/关机期间不跑（恢复规则见上）。CLI 可以创建计划，
+  但执行仍在 GUI。
 
 ## 6. 关键决策（别推翻）
 

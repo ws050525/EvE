@@ -501,6 +501,13 @@ class ChatWindow(QWidget):
             if not os.environ.get("EVE_MODEL"):
                 first.bridge.ready.connect(lambda *_: first.bridge.preload())
 
+        # 定时任务：每 5 秒看一次计划；到点的提醒直接通知，到点的任务开一个后台任务
+        self._schedule_timer = QTimer(self)
+        self._schedule_timer.setInterval(5000)
+        self._schedule_timer.timeout.connect(self._check_schedules)
+        self._schedule_timer.start()
+        QTimer.singleShot(2000, self._check_schedules)
+
     # ---------- 构建 ----------
 
     def _build(self) -> None:
@@ -642,7 +649,9 @@ class ChatWindow(QWidget):
         task.chat.hide()
         self.chat_stack.addWidget(task.chat)
 
-        task.bridge = AgentBridge(self._config_path, self, autostart=False)
+        task.bridge = AgentBridge(
+            self._config_path, self, autostart=False, mode=mode or self._mode
+        )
         self._wire_task(task)
         self._tasks[tid] = task
         self._order.append(tid)
@@ -2045,10 +2054,18 @@ class ChatWindow(QWidget):
             task.chat.add_message("assistant", text)
         task.set_status("done")
         self._refresh_task_bar()
+        if task.schedule_id:
+            status = "done"
+            if text.startswith("（已停止"):
+                status = "cancelled"
+            elif text.startswith("（已达") or text.startswith("（同一个动作"):
+                status = "interrupted"
+            self._finish_schedule_task(task, status, text)
 
         if not active:
             # 后台任务跑完了：不抢焦点，只在状态栏提一句
             self._set_status(f"「{task.short_title}」跑完了 · 点上面的任务条切过去看")
+            self._set_busy(False, tid)
             self._notify("伊芙", f"「{task.short_title}」跑完了")
             return
 
@@ -2104,9 +2121,12 @@ class ChatWindow(QWidget):
         task.set_status("error")
         self._refresh_task_bar()
         task.chat.add_message("system", message)
+        if task.schedule_id:
+            self._finish_schedule_task(task, "error", message)
 
         if not active:
             self._set_status(f"「{task.short_title}」出错了 · 点任务条切过去看")
+            self._set_busy(False, tid)
             self._notify("伊芙", f"「{task.short_title}」出错了")
             return
 
@@ -2136,6 +2156,100 @@ class ChatWindow(QWidget):
         self._set_busy(False, tid)
         self._resume_wake()
         self._refresh_resume_btn()
+
+    # ---------- 定时任务 / 提醒 ----------
+
+    def _check_schedules(self) -> None:
+        """轮询到点的计划。提醒直接通知；任务交给后台 Agent，不抢当前任务焦点。"""
+        if getattr(self, "_quitting", False):
+            return
+        data_dir = getattr(self, "_data_dir", None)
+        if data_dir is None:
+            return
+        try:
+            from eve_core.scheduler import ScheduleStore
+
+            store = ScheduleStore(data_dir)
+            for item in store.expire_stale():
+                self._notify(
+                    "伊芙",
+                    f"定时任务「{item.title}」错过太久，已跳过这一次",
+                )
+            due = store.due()
+        except Exception:
+            return
+
+        task_blocked = False
+        for item in due:
+            try:
+                if item.kind == "reminder":
+                    self._fire_reminder(item, store)
+                elif not task_blocked:
+                    if not self._dispatch_scheduled_task(item, store):
+                        task_blocked = True
+            except Exception as exc:
+                # 不能让一条坏计划每 5 秒重试一次：记下错误并推进到下一次
+                try:
+                    store.claim(item.id, status="error", result=str(exc))
+                except Exception:
+                    pass
+
+    def _fire_reminder(self, item, store) -> None:
+        claimed = store.claim(item.id, status="notified", result=item.prompt)
+        if claimed is None:
+            return
+        body = item.prompt
+        if item.title and item.title not in body:
+            body = f"{item.title}：{body}"
+        self._notify("伊芙提醒", body)
+        if self._orb.isVisible():
+            self._orb.bubble("到点了", item.title)
+        if self.isVisible() and self.chat is not None:
+            self.chat.add_note(f"⏰ 提醒：{body}")
+            self._set_status(f"提醒：{item.title}")
+
+    def _dispatch_scheduled_task(self, item, store) -> bool:
+        """把一条到点任务投进 Agent。并发满了返回 False，下一轮再试。"""
+        if item.mode not in self._mode_set():
+            store.claim(item.id, status="error", result=f"档位 {item.mode} 不存在")
+            self._notify(
+                "伊芙",
+                f"定时任务「{item.title}」没跑：档位 {item.mode} 不存在",
+            )
+            return True
+
+        task = self._spawn_task(mode=item.mode, request=item.prompt)
+        if task is None:
+            return False
+        task.schedule_id = item.id
+        claimed = store.claim(item.id, status="running")
+        if claimed is None:
+            # 检查到期和真正投递之间被停用 / 删除：本次不执行
+            task.set_status("paused")
+            task.chat.add_note("这条定时任务刚被停用或删除，本次没有执行")
+            self._refresh_task_bar()
+            return True
+
+        task.title = f"定时 · {item.title}"
+        task.chat.add_note(f"定时任务「{item.title}」到点，开始执行")
+        task.chat.add_message("user", item.prompt)
+        task.set_status("running")
+        self._set_busy(True, task.id)
+        self._refresh_task_bar()
+        task.bridge.ask(item.prompt)
+        return True
+
+    def _finish_schedule_task(self, task, status: str, text: str) -> None:
+        if not task.schedule_id:
+            return
+        try:
+            from eve_core.scheduler import ScheduleStore
+
+            ScheduleStore(self._data_dir).mark_result(
+                task.schedule_id, status, text
+            )
+        except Exception:
+            pass
 
     # ---------- 悬浮球 ----------
 
@@ -2430,6 +2544,12 @@ class ChatWindow(QWidget):
 
     def shutdown_agent(self) -> None:
         """退出前必须停线程，否则会报 QThread destroyed while running。"""
+        timer = getattr(self, "_schedule_timer", None)
+        if timer is not None:
+            try:
+                timer.stop()
+            except Exception:
+                pass
         try:
             self._voice.shutdown()
         except Exception:

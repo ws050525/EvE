@@ -52,6 +52,7 @@ class Task:
     tool_row: object = None
     busy: bool = False
     started_chat: bool = False
+    schedule_id: str = ""  # 由哪条定时任务触发（空 = 用户手动发起的任务）
     # 账本（按任务分开看）
     last_usage: dict = field(default_factory=dict)
     cost: float = 0.0

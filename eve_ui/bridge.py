@@ -86,9 +86,10 @@ class AgentWorker(QObject):
     limits_changed = Signal(int, int, int)  # 预算设定（0=自动）、生效预算、步数上限
     finished = Signal()
 
-    def __init__(self, config_path: str | None = None):
+    def __init__(self, config_path: str | None = None, mode: str | None = None):
         super().__init__()
         self._config_path = config_path
+        self._mode = mode
         self._agent: Agent | None = None
         self._decision = threading.Event()
         self._allowed = False
@@ -99,7 +100,8 @@ class AgentWorker(QObject):
             cfg = load_config(self._config_path)
             bus = EventBus()
             bus.subscribe(self._on_event)
-            self._agent = Agent(cfg, cfg.default_mode, bus=bus)
+            # 每个任务可以带自己的档位；缺省才用配置默认档
+            self._agent = Agent(cfg, self._mode or cfg.default_mode, bus=bus)
             self.modes_ready.emit(
                 [
                     {"id": name, "label": mode.display}
@@ -336,10 +338,16 @@ class AgentBridge(QObject):
     preload_requested = Signal()
     shutdown_requested = Signal()
 
-    def __init__(self, config_path: str | None = None, parent=None, autostart: bool = True):
+    def __init__(
+        self,
+        config_path: str | None = None,
+        parent=None,
+        autostart: bool = True,
+        mode: str | None = None,
+    ):
         super().__init__(parent)
         self._thread = QThread()
-        self._worker = AgentWorker(config_path)
+        self._worker = AgentWorker(config_path, mode)
         self._worker.moveToThread(self._thread)
 
         self._thread.started.connect(self._worker.start)
