@@ -105,6 +105,7 @@ class ToolRegistry:
 
 
 def build_default_registry(cfg=None, runtime=None, provider_getter=None) -> ToolRegistry:
+    from ..gui_verify import install_gui_verification
     from .browser import register_browser
     from .builtin import register_builtin
     from .desktop import register_desktop
@@ -135,4 +136,5 @@ def build_default_registry(cfg=None, runtime=None, provider_getter=None) -> Tool
     register_workspace(registry, cfg)
     register_office(registry, cfg)
     register_shell(registry, cfg)
+    install_gui_verification(registry, cfg)
     return registry

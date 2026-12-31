@@ -1,4 +1,4 @@
-﻿"""配置加载。
+"""配置加载。
 
 v0.4 起，"模型"是一等公民：
 - `[models.*]` 声明有哪些模型（本地 GGUF 或云端 API）
@@ -136,6 +136,7 @@ class AppConfig:
     auto_mode: bool = True      # 按意图自动切档位（说得含糊时保持当前档）
     ui_memory: bool = True      # 记住"某个软件里的按钮在哪"，下次先查记忆再截图
     hotkey: str = "ctrl+alt+e"  # 全局快捷键：任何时候把主窗口唤出来（留空关闭）
+    verify_gui_actions: bool = True  # GUI 输入动作后自动对比前后画面，把结果写进工具输出
     # ---------- 浏览器真交互 ----------
     browser_headless: bool = True  # 默认无头；要人工登录就设 false
     browser_port: int = 9333
@@ -458,6 +459,7 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
         auto_confirm=bool(app.get("auto_confirm", False)),
         ui_memory=bool(app.get("ui_memory", True)),
         hotkey=str(app.get("hotkey", "ctrl+alt+e")),
+        verify_gui_actions=bool(app.get("verify_gui_actions", True)),
         browser_headless=bool(browser.get("headless", True)),
         browser_port=int(browser.get("port", 9333)),
         browser_binary=str(resolve(browser["binary"])) if browser.get("binary") else "",

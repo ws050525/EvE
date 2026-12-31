@@ -30,6 +30,9 @@ ui_memory = true
 # 全局快捷键：不管伊芙在后台还是别的程序在前台，按一下就把主窗口叫出来。
 # 写法：ctrl+alt+e / ctrl+shift+space；留空 = 关闭
 hotkey = "ctrl+alt+e"
+# GUI 动作自动校验：点击 / 输入 / 快捷键后自动对比前后画面，把"有没有可见变化"
+# 写进工具结果，省掉模型再单独 screen_read 一轮；关掉后不做额外截图。
+verify_gui_actions = true
 
 # ---------- work 档的边界 ----------
 work_root = "."              # 文件工具和 shell_exec 的根目录，越界一律拒绝
