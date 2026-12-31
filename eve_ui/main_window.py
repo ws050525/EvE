@@ -33,6 +33,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFrame,
@@ -369,6 +370,99 @@ class KeyDialog(QDialog):
             return
         self.action = "delete"
         self.accept()
+
+
+class SettingsDialog(QDialog):
+    """主界面设置。
+
+    目前只有一项：开机自启动。勾选后立刻写系统注册表，不点“保存”——
+    失败就把勾选恢复成真实状态，避免界面和系统不一致。
+    """
+
+    def __init__(self, autostart_on: bool, on_autostart_change, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("设置")
+        self.setStyleSheet(theme.DIALOG_QSS)
+        self.setMinimumWidth(480)
+        self._on_autostart_change = on_autostart_change
+        self._syncing = False
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 16)
+        layout.setSpacing(10)
+
+        title = QLabel("设置", self)
+        title.setStyleSheet(
+            f"color: {theme.TEXT0}; font-family: {theme.FONT_STACK}; font-size: 14px;"
+            " font-weight: 600;"
+        )
+        layout.addWidget(title)
+
+        section = QLabel("启动与后台", self)
+        section.setStyleSheet(
+            f"color: {theme.TEXT2}; font-family: {theme.FONT_STACK}; font-size: 11px;"
+        )
+        layout.addSpacing(4)
+        layout.addWidget(section)
+
+        self.autostart = QCheckBox("开机自启动", self)
+        self.autostart.setChecked(bool(autostart_on))
+        self.autostart.setCursor(Qt.PointingHandCursor)
+        self.autostart.setStyleSheet(
+            f"QCheckBox {{ color: {theme.TEXT0}; font-family: {theme.FONT_STACK};"
+            " font-size: 12px; spacing: 8px; }"
+            f" QCheckBox::indicator {{ width: 16px; height: 16px; }}"
+            f" QCheckBox::indicator:unchecked {{ border: 1px solid {theme.LINE};"
+            f" border-radius: 4px; background: {theme.BUBBLE}; }}"
+            f" QCheckBox::indicator:checked {{ border: 1px solid {theme.ACCENT};"
+            f" border-radius: 4px; background: {theme.ACCENT}; }}"
+        )
+        self.autostart.toggled.connect(self._on_autostart_toggled)
+        layout.addWidget(self.autostart)
+
+        hint = QLabel(
+            "开机后静默启动：不弹主窗口，只留悬浮球和托盘；无需管理员权限。",
+            self,
+        )
+        hint.setWordWrap(True)
+        hint.setStyleSheet(
+            f"color: {theme.TEXT2}; font-family: {theme.FONT_STACK}; font-size: 11px;"
+        )
+        layout.addWidget(hint)
+
+        self.note = QLabel("", self)
+        self.note.setWordWrap(True)
+        self.note.setStyleSheet(
+            f"color: {theme.ACCENT}; font-family: {theme.FONT_STACK}; font-size: 11px;"
+        )
+        layout.addWidget(self.note)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(6)
+        buttons.addStretch(1)
+        close_btn = QPushButton("关闭", self)
+        close_btn.setCursor(Qt.PointingHandCursor)
+        close_btn.setStyleSheet(theme.ALLOW_BUTTON_QSS)
+        close_btn.clicked.connect(self.accept)
+        buttons.addWidget(close_btn)
+        layout.addLayout(buttons)
+
+    def _on_autostart_toggled(self, checked: bool) -> None:
+        if self._syncing:
+            return
+        try:
+            real, message = self._on_autostart_change(bool(checked))
+        except Exception as exc:
+            real, message = not bool(checked), f"设置失败：{type(exc).__name__}: {exc}"
+        self._syncing = True
+        self.autostart.setChecked(bool(real))
+        self._syncing = False
+        self.note.setText(message)
+        ok = bool(real) == bool(checked)
+        self.note.setStyleSheet(
+            f"color: {theme.ACCENT if ok else theme.DANGER};"
+            f" font-family: {theme.FONT_STACK}; font-size: 11px;"
+        )
 
 
 class ChatWindow(QWidget):
@@ -804,6 +898,20 @@ class ChatWindow(QWidget):
         self.new_task_btn.setToolTip("开一个新任务（Ctrl+T）。正在跑的任务会继续跑。")
         self.new_task_btn.clicked.connect(self._new_task_clicked)
         layout.addWidget(self.new_task_btn, 0, Qt.AlignVCenter)
+        layout.addSpacing(4)
+
+        # 设置：常驻 / 开机自启动等系统级开关放这里，比只藏在托盘菜单里好找
+        self.settings_btn = QPushButton("设置", bar)
+        self.settings_btn.setFixedHeight(24)
+        self.settings_btn.setCursor(Qt.PointingHandCursor)
+        self.settings_btn.setToolTip("设置：开机自启动")
+        self.settings_btn.setStyleSheet(
+            f"QPushButton {{ background: transparent; border: none; color: {theme.TEXT2};"
+            f" font-family: {theme.FONT_STACK}; font-size: 11px; padding: 0 4px; }}"
+            f" QPushButton:hover {{ color: {theme.TEXT0}; }}"
+        )
+        self.settings_btn.clicked.connect(self._open_settings)
+        layout.addWidget(self.settings_btn, 0, Qt.AlignVCenter)
         layout.addSpacing(8)
 
         # 细分隔线：把"状态/模型/花费"和"窗口按钮"视觉上切开
@@ -1350,6 +1458,12 @@ class ChatWindow(QWidget):
             return
         menu = self._build_model_menu()
         menu.exec(self.model_label.mapToGlobal(QPoint(0, self.model_label.height() + 4)))
+
+    def _open_settings(self) -> None:
+        dialog = SettingsDialog(self._autostart_enabled(), self._apply_autostart, self)
+        dialog.exec()
+        # 对话框操作完再回读一次，确保托盘菜单和实际注册表一致
+        self._sync_autostart_controls(self._autostart_enabled())
 
     def _build_model_menu(self) -> QMenu:
         """把菜单拼出来但不弹——这样它可以在没有事件循环的地方被检查。"""
@@ -2402,7 +2516,8 @@ class ChatWindow(QWidget):
         except Exception:
             return False
 
-    def _on_autostart_toggled(self, checked: bool) -> None:
+    def _apply_autostart(self, checked: bool) -> tuple[bool, str]:
+        """写入 / 删除注册表自启动项，返回 (系统实际状态, 给用户看的一句话)。"""
         try:
             from eve_core import autostart
 
@@ -2410,16 +2525,24 @@ class ChatWindow(QWidget):
                 autostart.enable()
             else:
                 autostart.disable()
-            self._set_status("开机自启动已开启" if checked else "开机自启动已关闭")
+            message = "开机自启动已开启" if checked else "开机自启动已关闭"
         except Exception as exc:
-            self._set_status(f"设置开机自启动失败：{type(exc).__name__}: {exc}")
-        # 以注册表实际状态为准，避免界面勾选和真实状态不一致
-        if getattr(self, "_autostart_action", None) is not None:
-            real = self._autostart_enabled()
-            if self._autostart_action.isChecked() != real:
-                self._autostart_action.blockSignals(True)
-                self._autostart_action.setChecked(real)
-                self._autostart_action.blockSignals(False)
+            message = f"设置开机自启动失败：{type(exc).__name__}: {exc}"
+        real = self._autostart_enabled()
+        self._set_status(message)
+        self._sync_autostart_controls(real)
+        return real, message
+
+    def _sync_autostart_controls(self, real: bool) -> None:
+        """托盘菜单和设置对话框都以注册表的真实状态为准。"""
+        action = getattr(self, "_autostart_action", None)
+        if action is not None and action.isChecked() != bool(real):
+            action.blockSignals(True)
+            action.setChecked(bool(real))
+            action.blockSignals(False)
+
+    def _on_autostart_toggled(self, checked: bool) -> None:
+        self._apply_autostart(bool(checked))
 
     def _on_tray_activated(self, reason) -> None:
         if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
