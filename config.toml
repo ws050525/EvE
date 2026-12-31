@@ -11,7 +11,7 @@ log_dir = "logs"
 data_dir = ".data"           # API Key 加密存放处
 model_dirs = ["models"]      # /scan 会扫描这些目录下的 *.gguf
 # 语义动作记忆：做过一遍的操作存成「意图」，同类任务直接回放（省掉整条思考链）
-macro_enabled = false
+macro_enabled = true
 # 灵魂文件：长期偏好 + 简写约定。每次开口前都会读，和档位提示词冲突时以它为准
 soul_file = "soul/SOUL.md"
 

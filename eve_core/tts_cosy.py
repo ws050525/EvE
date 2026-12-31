@@ -164,7 +164,7 @@ class CosyVoiceTts:
     # 只实现 synthesize() 的话，两者都没有 → 会报 "no attribute 'speak'"（踩过）。
 
     def new_session(self, on_start=None, on_done=None, on_error=None):
-        from eve_core.tts import PlaybackSession
+        from eve_core.tts import PlaybackSession, apply_voice_fx
 
         session = PlaybackSession(self, on_start=on_start, on_done=on_done, on_error=on_error)
         session.start()
@@ -292,7 +292,7 @@ class CosyVoiceTts:
             wave = np.concatenate(pieces).astype(np.float32)
             if self.fx is not None and getattr(self.fx, "enabled", False):
                 try:
-                    wave = self.fx.apply(wave, self._sample_rate)
+                    wave = apply_voice_fx(wave, self._sample_rate, self.fx)
                 except Exception:
                     pass
             if self.volume != 1.0:

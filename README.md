@@ -107,7 +107,7 @@ tests/        纯逻辑测试（不需要模型、不联网）
 ## 开发
 
 ```powershell
-# 23 个文件 / 316 项，纯逻辑，不需要模型也不联网
+# 23 个文件 / 317 项，纯逻辑，不需要模型也不联网
 Get-ChildItem tests -Filter *.py | ForEach-Object { python $_.FullName }
 ```
 

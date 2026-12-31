@@ -221,7 +221,7 @@ class GptSovitsTts:
         """边生成边吐音频块（GPT-SoVITS 的流式质量不错）。"""
         import numpy as np
 
-        from eve_core.tts import clean_for_speech
+        from eve_core.tts import clean_for_speech, apply_voice_fx
 
         spoken = clean_for_speech(text)
         if not spoken:
@@ -269,7 +269,7 @@ class GptSovitsTts:
             wave = np.concatenate(pieces).astype(np.float32)
             if self.fx is not None and getattr(self.fx, "enabled", False):
                 try:
-                    wave = self.fx.apply(wave, self._sample_rate)
+                    wave = apply_voice_fx(wave, self._sample_rate, self.fx)
                 except Exception:
                     pass
             if self.volume != 1.0:

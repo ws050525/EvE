@@ -1359,6 +1359,33 @@ C 相对 A：时间 −66%、步数 −63%、token −72%。
 
 这三条都是**只有真跑一次才会暴露**的：单测全绿，但界面上就是不动。
 
+
+### 33. 两个静默 bug：后处理从未生效、动画刷屏警告（v0.43.0）
+
+**1. 「AI 音色」后处理在三个后端上静默失效**
+
+`EdgeTts` / `CosyVoiceTts` / `GptSovitsTts` 都在写 `self.fx.apply(wave, rate)`，
+但 `VoiceFx` 根本没有 `apply` 方法——真正的是模块级函数 `apply_voice_fx()`。
+异常被 `except Exception: pass` 吞掉，所以：
+- 五个 `tts_fx_*` 参数**改了没任何效果**；
+- 只有 VITS（PiperTts）一直在正确调用。
+
+表现就是"声音参数貌似有问题"：调了半天没变化。修复后实测 Edge 合成：
+fx 关 峰值 0.635 / RMS 0.098 → fx 开 峰值 0.520 / RMS 0.092，波形确实变了。
+加了回归测试 `backends_use_the_real_fx_function`（断言源码里不再有 `.fx.apply(`）。
+
+**2. `UpdateLayeredWindowIndirect failed ... (参数错误)` 刷屏**
+
+首页球上的 `QGraphicsDropShadowEffect(blur 90)` 会把绘制范围扩到控件外，
+而主窗口是 `WA_TranslucentBackground`——Qt 拿超出窗口的脏区去调系统 API，
+失败后每帧都警告（实测一次首页→对话动画 25 条）。
+球体自己已经画了径向光晕，这层投影完全多余，删掉后警告归零（0 条）。
+
+**教训**：`except: pass` 会吞掉"参数其实没生效"这类问题，而且很难靠读代码发现——
+只有对比 fx 开/关的输出波形才看得出来。
+
+**顺带**：实验对照时把 `macro_enabled` 关成了 false 并提交进了 config.toml，已恢复为 true。
+
 ## 6. 关键决策（别推翻）
 
 1. **手动切档，不做自动路由。** 档位 = prompt + 工具集 + 默认模型。

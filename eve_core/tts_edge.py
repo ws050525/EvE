@@ -96,7 +96,7 @@ class EdgeTts:
         """返回 (float32 波形, 采样率)；失败返回 (None, 0)。"""
         import numpy as np
 
-        from eve_core.tts import clean_for_speech
+        from eve_core.tts import clean_for_speech, apply_voice_fx
 
         spoken = clean_for_speech(text)
         if not spoken:
@@ -116,7 +116,7 @@ class EdgeTts:
                 self._sample_rate = int(rate) or self._sample_rate
                 if self.fx is not None and getattr(self.fx, "enabled", False):
                     try:
-                        wave = self.fx.apply(wave, self._sample_rate)
+                        wave = apply_voice_fx(wave, self._sample_rate, self.fx)
                     except Exception:
                         pass
                 return wave, self._sample_rate

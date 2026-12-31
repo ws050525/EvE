@@ -833,12 +833,10 @@ class ChatWindow(QWidget):
         layout.addStretch(1)
 
         self.mobius = MobiusWidget(hero, 236)
-        # 环后面加一层主色光晕：有了"光"整个空态才像一个发光体，而不是一张贴纸
-        glow = QGraphicsDropShadowEffect(self.mobius)
-        glow.setBlurRadius(90)
-        glow.setColor(QColor(theme.ACCENT_RGB[0], theme.ACCENT_RGB[1], theme.ACCENT_RGB[2], 90))
-        glow.setOffset(0, 0)
-        self.mobius.setGraphicsEffect(glow)
+        # 光晕由球自己画（orb_face.draw_orb 里的径向渐变）。
+        # 这里不要再套 QGraphicsDropShadowEffect：它按 blur 半径向外扩，
+        # 而窗口是 WA_TranslucentBackground，Qt 会拿超出窗口的脏区去调
+        # UpdateLayeredWindowIndirect，结果满屏 "参数错误"（实测一次动画 25 条）。
         layout.addWidget(self.mobius, 0, Qt.AlignHCenter)
         layout.addSpacing(34)
 

@@ -820,6 +820,20 @@ def tts_backends_share_the_same_surface():
         assert hasattr(SapiTts, name), f"SapiTts 缺 {name}"
 
 
+
+
+@case
+def backends_use_the_real_fx_function():
+    """后端必须调 apply_voice_fx；曾经三个后端都写成 self.fx.apply()，
+    而 VoiceFx 没有 apply 方法——异常被 except 吞掉，后处理参数全部静默失效。"""
+    from eve_core import tts_cosy, tts_edge, tts_gptsovits
+
+    for module in (tts_edge, tts_cosy, tts_gptsovits):
+        source = Path(module.__file__).read_text(encoding="utf-8")
+        assert ".fx.apply(" not in source, f"{module.__name__} 还在调不存在的 fx.apply()"
+        assert "apply_voice_fx(" in source, f"{module.__name__} 没有调 apply_voice_fx()"
+
+
 def main() -> int:
     failed = 0
     for fn in CHECKS:
