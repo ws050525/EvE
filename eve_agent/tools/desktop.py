@@ -329,11 +329,14 @@ def key_hotkey(args: dict[str, Any]) -> str:
 
 
 def mouse_click(args: dict[str, Any]) -> str:
+    if args.get("x_frac") is not None or args.get("y_frac") is not None:
+        return _click_by_fraction(args)
+
     try:
         x = int(args["x"])
         y = int(args["y"])
     except (KeyError, TypeError, ValueError):
-        return "[error] 需要整数 x 和 y"
+        return "[error] 需要整数 x 和 y（或 x_frac 和 y_frac）"
     clicks = int(args.get("clicks", 1) or 1)
     if not (0 <= x <= 20000 and 0 <= y <= 20000):
         return f"[error] 坐标不合理：({x}, {y})"
@@ -342,6 +345,37 @@ def mouse_click(args: dict[str, Any]) -> str:
     gui.click(x=x, y=y, clicks=max(1, min(clicks, 3)), interval=0.15)
     _remember_click(str(args.get("target") or ""), x, y)
     return f"[ok] 已点击 ({x}, {y}) x{clicks}"
+
+
+def _click_by_fraction(args: dict[str, Any]) -> str:
+    """按"窗口内比例"点击（0–1）。模型看的是缩小的截图，用比例就不怕缩放。"""
+    try:
+        fx = float(args.get("x_frac"))
+        fy = float(args.get("y_frac"))
+    except (TypeError, ValueError):
+        return "[error] x_frac 和 y_frac 要一起给，范围 0–1"
+    if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
+        return f"[error] 比例要落在 0–1：({fx}, {fy})"
+
+    try:
+        from eve_core import vision
+
+        hwnd, _title = get_target()
+        info = vision.window_info(int(hwnd or 0)) if hwnd else None
+        if info is None:
+            return ("[error] 当前没有目标窗口，算不了比例坐标；"
+                    "先 window_focus / app_launch，或改用绝对坐标 x / y")
+        left, top, right, bottom = info[1]
+        x = int(left + fx * (right - left))
+        y = int(top + fy * (bottom - top))
+    except Exception as exc:
+        return f"[error] 比例换算失败：{type(exc).__name__}: {exc}"
+
+    clicks = int(args.get("clicks", 1) or 1)
+    gui = _require_pyautogui()
+    gui.click(x=x, y=y, clicks=max(1, min(clicks, 3)), interval=0.15)
+    _remember_click(str(args.get("target") or ""), x, y)
+    return f"[ok] 已点击 {fx:.2f},{fy:.2f} → ({x}, {y}) x{clicks}"
 
 
 def _remember_click(target: str, x: int, y: int) -> None:
@@ -462,22 +496,26 @@ def register_desktop(registry: ToolRegistry) -> None:
         ToolSpec(
             name="mouse_click",
             description=(
-                "在绝对屏幕坐标点击。坐标只应来自截图分析结果或【已知位置】，不要凭感觉猜。"
+                "点击。**优先用 x_frac / y_frac**（0–1，相对当前窗口的宽高比例）："
+                "模型看到的是缩小后的截图，用比例不需要换算，也不会因缩放点偏。"
+                "已知绝对屏幕坐标时也可以用 x / y。"
                 "点之前请填 target，说明你点的是什么（例如「文件传输助手」）——"
                 "填了下次就能直接记住它的位置。"
             ),
             parameters={
                 "type": "object",
                 "properties": {
-                    "x": {"type": "integer"},
-                    "y": {"type": "integer"},
+                    "x": {"type": "integer", "description": "屏幕绝对坐标（可选）"},
+                    "y": {"type": "integer", "description": "屏幕绝对坐标（可选）"},
+                    "x_frac": {"type": "number", "description": "相对当前窗口宽度的比例 0–1"},
+                    "y_frac": {"type": "number", "description": "相对当前窗口高度的比例 0–1"},
                     "clicks": {"type": "integer", "description": "点击次数，默认 1"},
                     "target": {
                         "type": "string",
                         "description": "这次点的东西叫什么（可选，但填了能被记住）",
                     },
                 },
-                "required": ["x", "y"],
+                "required": [],
             },
             handler=mouse_click,
             risk="high",

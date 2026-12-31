@@ -314,6 +314,24 @@ def _known_positions(cfg) -> str:
         return ""
 
 
+def _scale_hint(meta: dict | None) -> str:
+    """把"这张图缩小了多少"讲给模型听。没缩小就什么都不说。"""
+    if not meta:
+        return ""
+    scale = meta.get("scale", 1.0)
+    if scale >= 0.999:
+        return ""
+    sent_w, sent_h = meta.get("sent_size", (0, 0))
+    src_w, src_h = meta.get("source_size", (0, 0))
+    return (
+        f"\n\n【坐标换算】你看到的图是 {sent_w}×{sent_h}，"
+        f"实际窗口 {src_w}×{src_h}（缩小了 {scale:.2f} 倍）。"
+        f"图上量到的像素坐标 × {1/scale:.2f} 才是屏幕坐标；"
+        f"更稳的做法是直接用 mouse_click 的 x_frac / y_frac（0–1，相对当前窗口），"
+        f"不用自己换算。"
+    )
+
+
 def _screen_read(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
     question = str(args.get("question") or "").strip() or (
         "屏幕上现在是什么界面？有哪些窗口、按钮、输入框？关键元素大概在什么位置？"
@@ -328,8 +346,9 @@ def _screen_read(args: dict[str, Any], runtime, cfg, provider_getter=None) -> st
 
     if provider is not None:
         try:
-            answer = vision.cloud_ask(
-                provider, shot, question, max_tokens=int(args.get("max_tokens") or 600)
+            answer, meta = vision.cloud_ask(
+                provider, shot, question,
+                max_tokens=int(args.get("max_tokens") or 600), with_meta=True,
             )
         except Exception as exc:
             return (
@@ -339,6 +358,7 @@ def _screen_read(args: dict[str, Any], runtime, cfg, provider_getter=None) -> st
     else:
         if runtime is None:
             return "[error] 视觉能力没接上（既没有云端 provider，也没有 runtime）"
+        meta = None
         try:
             answer = vision.ask(
                 runtime,
@@ -353,7 +373,13 @@ def _screen_read(args: dict[str, Any], runtime, cfg, provider_getter=None) -> st
 
     if not answer:
         return "[error] 视觉模型没有给出内容"
-    return f"[ok] 看的是{_where(shot)}（截图 {shot.path}）\n{answer}"
+
+    hint = _scale_hint(meta)
+    return (
+        f"[ok] 看的是{_where(shot)}（截图 {shot.path}）\n{answer}"
+        + hint
+        + _known_positions(cfg)
+    )
 
 
 def _screen_locate(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:

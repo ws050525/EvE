@@ -379,13 +379,28 @@ def _chat_vision(provider, data_url: str, question: str, max_tokens: int = 200,
     return (result.content or "").strip()
 
 
-def cloud_ask(provider, shot, question: str, max_tokens: int = 400) -> str:
-    """直接让云端模型回答一个关于截图的问题。`shot` 可以是 Shot 或路径。"""
+def cloud_ask(
+    provider, shot, question: str, max_tokens: int = 400, with_meta: bool = False
+):
+    """直接让云端模型回答一个关于截图的问题。`shot` 可以是 Shot 或路径。
+
+    `with_meta=True` 时返回 (回答, 元信息)。元信息里带着"送给模型的图多大、
+    原图多大、缩放多少"——模型在这张缩图上量出来的坐标必须乘回去才是屏幕坐标，
+    不告诉它的话，报出来的坐标会小一半（实测差 2.13 倍）。
+    """
     from PIL import Image
 
     path = shot.path if isinstance(shot, Shot) else Path(shot)
-    image, _scale = _fit(Image.open(path).convert("RGB"))
-    return _chat_vision(provider, _encode(image), question, max_tokens=max_tokens)
+    original = Image.open(path).convert("RGB")
+    image, scale = _fit(original)
+    answer = _chat_vision(provider, _encode(image), question, max_tokens=max_tokens)
+    if not with_meta:
+        return answer
+    return answer, {
+        "scale": scale,
+        "sent_size": (image.width, image.height),
+        "source_size": (original.width, original.height),
+    }
 
 
 def _draw_grid(image, cols: int = GRID_COLS, rows: int = GRID_ROWS):

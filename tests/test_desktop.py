@@ -114,6 +114,68 @@ def window_focus_returns_state_hint():
     assert "最大化" in source or "IsZoomed" in source, "window_focus 没报告窗口状态"
 
 
+# ---------------------------------------------------------------------------
+# 坐标空间：模型看的是缩小图，点击用比例就不必换算
+# ---------------------------------------------------------------------------
+
+
+@case
+def scale_hint_explains_the_ratio():
+    from eve_agent.tools.vision_tools import _scale_hint
+
+    meta = {"scale": 0.469, "sent_size": (1200, 750), "source_size": (2560, 1600)}
+    hint = _scale_hint(meta)
+    assert "1200×750" in hint and "2560×1600" in hint
+    assert "2.13" in hint, hint
+    assert "x_frac" in hint
+
+
+@case
+def scale_hint_is_silent_when_not_scaled():
+    from eve_agent.tools.vision_tools import _scale_hint
+
+    assert _scale_hint(None) == ""
+    assert _scale_hint({"scale": 1.0, "sent_size": (800, 600), "source_size": (800, 600)}) == ""
+
+
+@case
+def fraction_click_maps_to_absolute_coordinates():
+    from eve_agent.tools import desktop
+    from eve_core import vision
+
+    real_target, real_info, real_pyautogui = desktop.get_target, vision.window_info, desktop._require_pyautogui
+    clicked = []
+
+    class FakeGui:
+        def click(self, x, y, clicks, interval):
+            clicked.append((x, y))
+
+    try:
+        desktop.get_target = lambda: (4242, "微信")
+        vision.window_info = lambda hwnd: ("微信", (100, 50, 1100, 550))
+        desktop._require_pyautogui = lambda: FakeGui()
+        out = desktop.mouse_click({"x_frac": 0.5, "y_frac": 0.25, "target": ""})
+    finally:
+        desktop.get_target, vision.window_info, desktop._require_pyautogui = real_target, real_info, real_pyautogui
+    assert out.startswith("[ok]"), out
+    assert clicked == [(600, 175)], clicked   # 100 + 0.5*1000, 50 + 0.25*500
+
+
+@case
+def fraction_click_rejects_out_of_range():
+    from eve_agent.tools import desktop
+
+    out = desktop.mouse_click({"x_frac": 1.5, "y_frac": 0.5})
+    assert out.startswith("[error]"), out
+
+
+@case
+def fraction_click_needs_both_values():
+    from eve_agent.tools import desktop
+
+    out = desktop.mouse_click({"x_frac": 0.5})
+    assert out.startswith("[error]"), out
+
 def main() -> int:
     failed = 0
     for fn in CHECKS:
