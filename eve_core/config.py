@@ -135,6 +135,7 @@ class AppConfig:
     auto_confirm: bool = False  # 最高权限：所有工具（含高风险）都不再询问
     auto_mode: bool = True      # 按意图自动切档位（说得含糊时保持当前档）
     ui_memory: bool = True      # 记住"某个软件里的按钮在哪"，下次先查记忆再截图
+    hotkey: str = "ctrl+alt+e"  # 全局快捷键：任何时候把主窗口唤出来（留空关闭）
     # ---------- 浏览器真交互 ----------
     browser_headless: bool = True  # 默认无头；要人工登录就设 false
     browser_port: int = 9333
@@ -456,6 +457,7 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
         max_steps=max(1, int(app.get("max_steps", 12))),
         auto_confirm=bool(app.get("auto_confirm", False)),
         ui_memory=bool(app.get("ui_memory", True)),
+        hotkey=str(app.get("hotkey", "ctrl+alt+e")),
         browser_headless=bool(browser.get("headless", True)),
         browser_port=int(browser.get("port", 9333)),
         browser_binary=str(resolve(browser["binary"])) if browser.get("binary") else "",

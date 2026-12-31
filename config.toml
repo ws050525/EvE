@@ -27,6 +27,9 @@ auto_confirm = false
 # 界面长期记忆：记住"这个软件的这个按钮在哪"。用之前会裁一小块图验证，
 # 对不上就回退到正常查找，并给这条记忆记一次 miss（连续两次失败就删）。
 ui_memory = true
+# 全局快捷键：不管伊芙在后台还是别的程序在前台，按一下就把主窗口叫出来。
+# 写法：ctrl+alt+e / ctrl+shift+space；留空 = 关闭
+hotkey = "ctrl+alt+e"
 
 # ---------- work 档的边界 ----------
 work_root = "."              # 文件工具和 shell_exec 的根目录，越界一律拒绝

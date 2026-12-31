@@ -1,4 +1,4 @@
-﻿# EVE 记忆报告（截至 v0.14.1）
+# EVE 记忆报告（截至 v0.50.0）
 
 > 给下一个对话用：读完这份就能接手，不用翻聊天记录。
 > 这份是**对话总结**，不是交接清单；上一版留下的 `docs/HANDOFF.md` 已删（内容并进这份）。
@@ -10,7 +10,7 @@
 一个本地优先的个人 agent：**本地模型陪聊 + 操作电脑，云端模型干重活**。
 
 - 仓库：https://github.com/ws050525/EvE （分支 `main`）
-- 当前版本：`0.14.1`（`eve_core/version.py`），最新标签 `v0.14.1`
+- 当前版本：`0.50.0`（`eve_core/version.py`），最新标签 `v0.50.0`
 - 工作目录：`D:\1\EVE`
 
 ## 2. 环境（容易踩的坑）
@@ -1554,6 +1554,44 @@ close 时整段作为一个任务送合成——不再逐句发请求。实测�
 - 释放后可以重新拿到锁 ✓
 
 测试：26 文件 / 341 项（新增 test_single_instance.py）。
+
+### 40. 后台通知 + 全局快捷键（v0.50.0）
+
+目标：让 24 小时待命从"一个不关的程序"变成"后台有事能通知、随时能叫回来"。
+
+**1. 托盘通知**（`eve_ui/main_window.py` 的 `_notify()`）
+
+- `QSystemTrayIcon.showMessage(title, message[:120], Information, 5000)`，异常吞掉不影响主流程。
+- 后台非当前任务完成 / 失败：保留原有状态栏提示，同时托盘通知。
+- 当前任务在后台模式下完成：**不把主窗口拉回来**；悬浮球显示"办好了"+ 摘要，托盘通知结果；播报、唤醒恢复逻辑保持原样。
+- 当前任务在后台模式下失败：取消播报，球显示"出错了"，托盘通知错误摘要，恢复唤醒。
+- 后台模式下需要许可：托盘通知"伊芙需要你的许可" + 工具名/参数摘要；原有卡片 / 球上的许可流程不变。
+- 前台任务完成 / 失败的原有行为不变（完成时把界面从球拉回来）。
+
+**2. 全局快捷键**（新模块 `eve_ui/hotkey.py`）
+
+- Win32 `RegisterHotKey(None, 0xE7E1, mods | MOD_NOREPEAT, vk)` / `UnregisterHotKey`；
+  `QAbstractNativeEventFilter` 处理 `WM_HOTKEY (0x0312)`，不装第三方库、不装全局键盘钩子。
+- `parse_hotkey` 支持 ctrl/control、alt、shift、win/super，加字母、数字、F1–F12、
+  space/enter/tab/esc；非法或只有修饰键返回 `None`。
+- 配置：`[app] hotkey = "ctrl+alt+e"`，留空 = 不注册。触发后调用 `_show_main_window()`；
+  `_quit_app()` 退出前注销。
+- 同时补上了 `config.toml` 里之前漏掉的示例项（实际加载一直有默认值 `ctrl+alt+e`）。
+
+**验证**：
+
+- `test_hotkey.py` 3 项：组合键解析、修饰键变体与特殊键、拒绝垃圾输入。
+- 真实注册一次 `ctrl+alt+e`：`install()` 返回 True，随后成功注销 ✓；**尚未用物理键盘验证实际按键触发**。
+- 真实 Qt 后台探针：`start_in_background()` 后分别模拟完成、失败、许可请求，
+  `main_visible=False`、`orb_visible=True` 始终成立，`_notify` 收到三条对应通知；
+  调用 `_show_main_window()` 后主窗可见且 `_background_mode=False` ✓。
+  系统托盘气泡在桌面上的实际展示依赖 Windows 通知设置，未单独截图验收。
+
+测试：27 文件 / 344 项。
+
+**路线图**：新增 `docs/ROADMAP.md`，记录使用优化 / Agent 优化的候选顺序。
+**安全模式**按用户要求只记入后续计划、当前暂缓；将来只做授权、范围白名单、确认、
+审计与报告这套合规能力，不做绕过模型安全策略的"破甲"。
 
 ## 6. 关键决策（别推翻）
 

@@ -415,6 +415,9 @@ class ChatWindow(QWidget):
         self._orb.confirm_answered.connect(self._resolve_pending)
         self._quitting = False   # 真正的退出（关窗只是躲到后台）
         self._tray = self._build_tray()
+        self._background_mode = False
+        self._hotkey = None
+        self._install_hotkey()
 
         (
             self._voice_settings,
@@ -1619,6 +1622,8 @@ class ChatWindow(QWidget):
 
         # 后台任务的确认：只弹卡片，不把窗口拉回来
         active = tid == self._active_id
+        if getattr(self, "_background_mode", False):
+            self._notify("伊芙需要你的许可", f"{name}：{preview}")
         if active and self._orb.isVisible():
             self._orb.set_state("thinking")
             self._orb.ask_confirm(name, preview)
@@ -2044,6 +2049,22 @@ class ChatWindow(QWidget):
         if not active:
             # 后台任务跑完了：不抢焦点，只在状态栏提一句
             self._set_status(f"「{task.short_title}」跑完了 · 点上面的任务条切过去看")
+            self._notify("伊芙", f"「{task.short_title}」跑完了")
+            return
+
+        if self._background_mode:
+            # 后台常驻模式：不弹主窗口，悬浮球报个信 + 托盘通知
+            self._set_state("idle")
+            self._set_status(self._metrics_text())
+            self._set_busy(False, tid)
+            snippet = (text or "").strip().replace("\n", " ")[:60]
+            if self._orb.isVisible():
+                self._orb.set_state("idle")
+                self._orb.bubble("办好了", snippet)
+            self._notify("伊芙", f"「{task.short_title}」办好了：{snippet}")
+            if not self._end_speech(text):
+                self._resume_wake()
+            self._refresh_resume_btn()
             return
 
         # 干活时主窗是收起的。活干完了直接把界面拉回来，而不是在球上飘一句摘要——
@@ -2086,6 +2107,20 @@ class ChatWindow(QWidget):
 
         if not active:
             self._set_status(f"「{task.short_title}」出错了 · 点任务条切过去看")
+            self._notify("伊芙", f"「{task.short_title}」出错了")
+            return
+
+        if self._background_mode:
+            self._tts_streaming = False
+            self._tts.cancel()
+            self._set_state("error")
+            self._set_busy(False, tid)
+            if self._orb.isVisible():
+                self._orb.set_state("error")
+                self._orb.bubble("出错了", (message or "")[:60])
+            self._notify("伊芙", f"「{task.short_title}」出错：{(message or '')[:90]}")
+            self._resume_wake()
+            self._refresh_resume_btn()
             return
 
         # 出错就闭嘴，别让半句话继续念下去
@@ -2164,6 +2199,7 @@ class ChatWindow(QWidget):
         self.show()
 
     def _restore_from_orb(self) -> None:
+        self._background_mode = False
         if not self._orb.isVisible():
             return
         self._orb.hide()
@@ -2174,6 +2210,35 @@ class ChatWindow(QWidget):
         self._fade(self, 0.0, 1.0, 220)
 
     # ---------- 托盘 / 后台常驻 ----------
+
+    def _notify(self, title: str, message: str) -> None:
+        """系统托盘通知：窗口不在前台时把结果告诉你。"""
+        tray = getattr(self, "_tray", None)
+        if tray is None:
+            return
+        try:
+            tray.showMessage(title, (message or "")[:120], QSystemTrayIcon.Information, 5000)
+        except Exception:
+            pass
+
+    def _install_hotkey(self) -> None:
+        """注册全局快捷键（默认 ctrl+alt+e）：在别的程序里也能把伊芙叫出来。"""
+        try:
+            from .hotkey import GlobalHotkey
+
+            combo = ""
+            try:
+                combo = str(getattr(load_config(self._config_path), "hotkey", "") or "")
+            except Exception:
+                combo = "ctrl+alt+e"
+            if not combo:
+                return
+            hk = GlobalHotkey(combo, self)
+            hk.triggered.connect(self._show_main_window)
+            if hk.install():
+                self._hotkey = hk
+        except Exception:
+            pass
 
     def _tray_icon(self) -> QIcon:
         """用伊芙的球画一个托盘图标（不额外准备图片文件）。"""
@@ -2247,6 +2312,7 @@ class ChatWindow(QWidget):
             self._show_main_window()
 
     def _show_main_window(self) -> None:
+        self._background_mode = False
         if self._orb.isVisible():
             self._restore_from_orb()
         else:
@@ -2258,6 +2324,7 @@ class ChatWindow(QWidget):
         """躲到后台：主窗口藏起来，只留悬浮球（和托盘图标）。"""
         if getattr(self, "_quitting", False):
             return
+        self._background_mode = True
         if self.isVisible():
             self.hide()
         if not self._orb.isVisible():
@@ -2267,6 +2334,7 @@ class ChatWindow(QWidget):
 
     def start_in_background(self) -> None:
         """开机自启动用：一上来就不显示主窗口，只出悬浮球。"""
+        self._background_mode = True
         self.hide()
         if self._tray is not None:
             self._tray.setToolTip("伊芙 · 在后台待命")
@@ -2277,6 +2345,11 @@ class ChatWindow(QWidget):
 
     def _quit_app(self) -> None:
         self._quitting = True
+        if getattr(self, "_hotkey", None) is not None:
+            try:
+                self._hotkey.uninstall()
+            except Exception:
+                pass
         self._orb.hide()
         try:
             if self._tray is not None:

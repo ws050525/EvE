@@ -19,7 +19,7 @@
 | **随时能停能续** | 忙的时候发送键变"停止"；停了会存档，点「继续」接着做，不用把需求重讲一遍 |
 | **看得懂界面** | 截图直接交给多模态模型（DeepSeek Flash），配合 OCR / 色块 / 九宫格三层定位，说得出也指得准 |
 | **能说话** | 喊「伊芙」唤醒，说完自动断句识别；回复用神经语音念出来（默认微软晓晓） |
-| **24 小时待命** | 关窗/最小化只是躲到后台——留一颗悬浮球和托盘图标，唤醒词照常听；托盘里可一键开启开机自启动（`pythonw` 静默启动，只出悬浮球） |
+| **24 小时待命** | 关窗/最小化只是躲到后台（悬浮球 + 托盘），完成、出错、需要许可都会弹托盘通知；`Ctrl+Alt+E` 随时唤回主窗口；托盘里可一键开启开机自启动 |
 
 ## 快速开始
 
@@ -100,7 +100,7 @@ tests/        纯逻辑测试（不需要模型、不联网）
 
 ## 当前版本
 
-**v0.49.0** — 单实例检查：重复启动会唤出已有窗口后自己退出。
+**v0.50.0** — 后台通知 + 全局快捷键：后台任务完成、出错或需要许可时通知你，`Ctrl+Alt+E` 随时唤回主窗口。
 
 完整版本历程（从 v0.1 起）见 [docs/history/versions.md](docs/history/versions.md)，
 全部标签见 [Tags](https://github.com/ws050525/EvE/tags)。
@@ -108,7 +108,7 @@ tests/        纯逻辑测试（不需要模型、不联网）
 ## 开发
 
 ```powershell
-# 26 个文件 / 341 项，纯逻辑，不需要模型也不联网
+# 27 个文件 / 344 项，纯逻辑，不需要模型也不联网
 Get-ChildItem tests -Filter *.py | ForEach-Object { python $_.FullName }
 ```
 
@@ -118,6 +118,7 @@ Get-ChildItem tests -Filter *.py | ForEach-Object { python $_.FullName }
 - [docs/UI.md](docs/UI.md) — 界面截图与交互
 - [docs/history/versions.md](docs/history/versions.md) — 版本历程
 - [docs/experiment-ui-memory.md](docs/experiment-ui-memory.md) — 界面记忆对照实验
+- [docs/ROADMAP.md](docs/ROADMAP.md) — 后续计划（含暂缓的安全模式）
 - 设计文档：`design-mvp.md`（整体）、`design-ui.md`（界面）、`design-mascot.md`（形象）、`design-persona.md`（人格）
 
 ## 说明
