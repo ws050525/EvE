@@ -1537,6 +1537,24 @@ close 时整段作为一个任务送合成——不再逐句发请求。实测�
 
 测试：25 文件 / 340 项（新增 test_autostart.py 3 项）。
 
+
+### 39. 单实例检查（v0.49.0）
+
+同一台机器只允许跑一个伊芙：`eve_ui/single_instance.py`，用 Qt 本地套接字（Windows 上是命名管道）。
+
+- 第一个实例 `QLocalServer.listen("eve-single-instance")` 成功；
+- 之后的实例连得上 → 发一句 `show` 后自己退出；
+- 主实例收到 `newConnection` → 发 `activated` 信号 → `_show_main_window()`（哪怕正躲在后台）。
+- 不用 PID 文件/注册表锁：进程被杀时系统自动释放套接字，不会留下"假占用"。
+- `app.py` 在创建窗口前 `try_lock()`，拿不到锁直接 `return 0`。
+
+实测：
+- 双开 `eve_gui.py --background` + `eve_gui.py`：第二个 0.2s 自行退出，第一个继续运行 ✓
+- 进程内握手：第二个返回 False、主实例收到 `activated` ✓
+- 释放后可以重新拿到锁 ✓
+
+测试：26 文件 / 341 项（新增 test_single_instance.py）。
+
 ## 6. 关键决策（别推翻）
 
 1. **手动切档，不做自动路由。** 档位 = prompt + 工具集 + 默认模型。

@@ -100,7 +100,7 @@ tests/        纯逻辑测试（不需要模型、不联网）
 
 ## 当前版本
 
-**v0.48.0** — 后台常驻：关窗只躲到悬浮球+托盘，不退出；托盘里一键开启开机自启动。
+**v0.49.0** — 单实例检查：重复启动会唤出已有窗口后自己退出。
 
 完整版本历程（从 v0.1 起）见 [docs/history/versions.md](docs/history/versions.md)，
 全部标签见 [Tags](https://github.com/ws050525/EvE/tags)。
@@ -108,7 +108,7 @@ tests/        纯逻辑测试（不需要模型、不联网）
 ## 开发
 
 ```powershell
-# 25 个文件 / 340 项，纯逻辑，不需要模型也不联网
+# 26 个文件 / 341 项，纯逻辑，不需要模型也不联网
 Get-ChildItem tests -Filter *.py | ForEach-Object { python $_.FullName }
 ```
 

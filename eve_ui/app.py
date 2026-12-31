@@ -9,6 +9,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from .main_window import ChatWindow
+from .single_instance import SingleInstance
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -23,12 +24,19 @@ def main(argv: list[str] | None = None) -> int:
     # 关掉主窗口只是躲到后台：没有可见窗口时也不能退出进程
     app.setQuitOnLastWindowClosed(False)
 
+    # 单实例：已经有了就把那个唤到前台，自己退出
+    instance = SingleInstance()
+    if not instance.try_lock():
+        return 0
+
     window = ChatWindow()
     if background:
         window.start_in_background()
     else:
         window.show()
+    instance.activated.connect(window._show_main_window)
     app.aboutToQuit.connect(window.shutdown_agent)
+    app.aboutToQuit.connect(instance.release)
 
     model = os.environ.get("EVE_MODEL")
     if model:
