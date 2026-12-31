@@ -23,10 +23,12 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor,
+    QIcon,
     QKeySequence,
     QLinearGradient,
     QPainter,
     QPen,
+    QPixmap,
     QShortcut,
 )
 from PySide6.QtWidgets import (
@@ -44,6 +46,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QStackedWidget,
+    QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
@@ -410,6 +413,8 @@ class ChatWindow(QWidget):
         self._orb.clicked.connect(self._restore_from_orb)
         self._orb.quit_requested.connect(self._quit_app)
         self._orb.confirm_answered.connect(self._resolve_pending)
+        self._quitting = False   # 真正的退出（关窗只是躲到后台）
+        self._tray = self._build_tray()
 
         (
             self._voice_settings,
@@ -816,7 +821,7 @@ class ChatWindow(QWidget):
         )
         layout.addWidget(self.cost_label)
 
-        for text, slot in (("—", self.showMinimized), ("×", self.close)):
+        for text, slot in (("—", self._hide_to_background), ("×", self.close)):
             btn = QPushButton(text, bar)
             btn.setFixedSize(32, 28)
             btn.setStyleSheet(theme.FLAT_BUTTON_QSS)
@@ -2168,8 +2173,116 @@ class ChatWindow(QWidget):
         self.setWindowOpacity(0.0)
         self._fade(self, 0.0, 1.0, 220)
 
+    # ---------- 托盘 / 后台常驻 ----------
+
+    def _tray_icon(self) -> QIcon:
+        """用伊芙的球画一个托盘图标（不额外准备图片文件）。"""
+        try:
+            from .orb_face import draw_orb
+
+            pixmap = QPixmap(64, 64)
+            pixmap.fill(Qt.transparent)
+            painter = QPainter(pixmap)
+            painter.setRenderHint(QPainter.Antialiasing, True)
+            draw_orb(painter, 64.0, state="idle", clock=0.0)
+            painter.end()
+            return QIcon(pixmap)
+        except Exception:
+            return QIcon()
+
+    def _build_tray(self):
+        try:
+            if not QSystemTrayIcon.isSystemTrayAvailable():
+                return None
+            tray = QSystemTrayIcon(self._tray_icon(), self)
+            tray.setToolTip("伊芙 · 在后台待命")
+            menu = QMenu(self)
+            menu.setStyleSheet(theme.MENU_QSS)
+            show_action = menu.addAction("显示主窗口")
+            show_action.triggered.connect(self._show_main_window)
+            self._autostart_action = menu.addAction("开机自启动")
+            self._autostart_action.setCheckable(True)
+            self._autostart_action.setChecked(self._autostart_enabled())
+            self._autostart_action.toggled.connect(self._on_autostart_toggled)
+            menu.addSeparator()
+            quit_action = menu.addAction("退出伊芙")
+            quit_action.triggered.connect(self._quit_app)
+            tray.setContextMenu(menu)
+            tray.activated.connect(self._on_tray_activated)
+            tray.show()
+            return tray
+        except Exception:
+            return None
+
+    @staticmethod
+    def _autostart_enabled() -> bool:
+        try:
+            from eve_core import autostart
+
+            return autostart.is_enabled()
+        except Exception:
+            return False
+
+    def _on_autostart_toggled(self, checked: bool) -> None:
+        try:
+            from eve_core import autostart
+
+            if checked:
+                autostart.enable()
+            else:
+                autostart.disable()
+            self._set_status("开机自启动已开启" if checked else "开机自启动已关闭")
+        except Exception as exc:
+            self._set_status(f"设置开机自启动失败：{type(exc).__name__}: {exc}")
+        # 以注册表实际状态为准，避免界面勾选和真实状态不一致
+        if getattr(self, "_autostart_action", None) is not None:
+            real = self._autostart_enabled()
+            if self._autostart_action.isChecked() != real:
+                self._autostart_action.blockSignals(True)
+                self._autostart_action.setChecked(real)
+                self._autostart_action.blockSignals(False)
+
+    def _on_tray_activated(self, reason) -> None:
+        if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
+            self._show_main_window()
+
+    def _show_main_window(self) -> None:
+        if self._orb.isVisible():
+            self._restore_from_orb()
+        else:
+            self.show()
+            self.raise_()
+            self.activateWindow()
+
+    def _hide_to_background(self) -> None:
+        """躲到后台：主窗口藏起来，只留悬浮球（和托盘图标）。"""
+        if getattr(self, "_quitting", False):
+            return
+        if self.isVisible():
+            self.hide()
+        if not self._orb.isVisible():
+            self._orb.show_at_edge()
+            self._orb.set_state("idle")
+            self._orb.bubble("伊芙在后台", "点我打开主窗口")
+
+    def start_in_background(self) -> None:
+        """开机自启动用：一上来就不显示主窗口，只出悬浮球。"""
+        self.hide()
+        if self._tray is not None:
+            self._tray.setToolTip("伊芙 · 在后台待命")
+        if not self._orb.isVisible():
+            self._orb.show_at_edge()
+            self._orb.set_state("idle")
+            self._orb.bubble("伊芙在后台", "点我打开主窗口")
+
     def _quit_app(self) -> None:
+        self._quitting = True
         self._orb.hide()
+        try:
+            if self._tray is not None:
+                self._tray.hide()
+        except Exception:
+            pass
         self.shutdown_agent()
         app = QApplication.instance()
         if app is not None:
@@ -2234,6 +2347,11 @@ class ChatWindow(QWidget):
             self.confirm_card._reposition()
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        # 点 × 只是躲到后台继续待命；真正退出走托盘 / 悬浮球的「退出」或 _quit_app
+        if not getattr(self, "_quitting", False):
+            event.ignore()
+            self._hide_to_background()
+            return
         self.shutdown_agent()
         super().closeEvent(event)
 

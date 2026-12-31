@@ -1506,6 +1506,37 @@ close 时整段作为一个任务送合成——不再逐句发请求。实测�
 
 测试：24 文件 / 337 项（新增 test_markdown.py 6 项；test_numbers 改 2 项）。
 
+
+### 38. 24 小时待命：后台常驻 + 开机自启动（v0.48.0）
+
+目标是把伊芙做成全天在线的管家，两个前提：**关掉窗口不等于退出**、**开机自己起**。
+
+**1. 关窗 / 最小化 → 躲到后台**
+
+- 顶栏的 `—` 和 `×` 都改成 `_hide_to_background()`：主窗口 hide，悬浮球 `show_at_edge()`，
+  托盘图标保留；`closeEvent` 里非 `_quitting` 状态一律 `event.ignore()`。
+- `app.setQuitOnLastWindowClosed(False)`：没有可见窗口时进程也不退出。
+- 真正退出：托盘菜单「退出伊芙」/ 悬浮球右键「退出」→ `_quit_app()` 置 `_quitting=True`
+  后关闭并 `app.quit()`，这时候才走 `shutdown_agent()`。
+- 托盘：`QSystemTrayIcon` + 菜单（显示主窗口 / 开机自启动[可勾选] / 退出伊芙），
+  单击/双击恢复主窗口；图标用 `orb_face.draw_orb` 现画 64×64 的球，不额外存图片。
+
+**2. 开机自启动**（`eve_core/autostart.py`）
+
+- 写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的值 `EVE`：
+  `"D:\python\pythonw.exe" "D:\1\EVE\eve_gui.py" --background`
+- 用 `pythonw.exe`（静默、无控制台）；`--background` 让 `eve_ui/app.py` 跳过 `window.show()`，
+  改成 `start_in_background()`：主窗口不弹，只出悬浮球。
+- 托盘菜单的「开机自启动」勾选直接读写注册表，并回读实际状态防止界面和系统不一致。
+- `app.py` 会把 `--background` 从 argv 里剔掉再交给 `QApplication`。
+
+**实测**：
+- 托盘存在、关窗后 `main_visible=False`、`orb_visible=True`、点"显示主窗口"恢复可见 ✓
+- 注册表 enable → is_enabled True → 值正确 → disable → False ✓（测完恢复原状）
+- `eve_gui.py --background` 启动后只有悬浮球（截到 19.3KB 球图）✓
+
+测试：25 文件 / 340 项（新增 test_autostart.py 3 项）。
+
 ## 6. 关键决策（别推翻）
 
 1. **手动切档，不做自动路由。** 档位 = prompt + 工具集 + 默认模型。

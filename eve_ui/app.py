@@ -12,12 +12,22 @@ from .main_window import ChatWindow
 
 
 def main(argv: list[str] | None = None) -> int:
-    app = QApplication(argv or sys.argv)
+    raw = list(argv or sys.argv)
+    # 开机自启动传 --background：不显示主窗口，只出悬浮球，静默待在后台
+    background = any(a in {"--background", "--minimized"} for a in raw)
+    cleaned = [a for a in raw if a not in {"--background", "--minimized"}]
+
+    app = QApplication(cleaned)
     app.setApplicationName("EVE")
     app.setApplicationDisplayName("EVE")
+    # 关掉主窗口只是躲到后台：没有可见窗口时也不能退出进程
+    app.setQuitOnLastWindowClosed(False)
 
     window = ChatWindow()
-    window.show()
+    if background:
+        window.start_in_background()
+    else:
+        window.show()
     app.aboutToQuit.connect(window.shutdown_agent)
 
     model = os.environ.get("EVE_MODEL")
