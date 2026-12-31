@@ -220,6 +220,87 @@ def unrelated_targets_still_miss():
     assert memory.recall("netease.exe|X", "播放按钮") is None
 
 
+# ---------------------------------------------------------------------------
+# P1：可观测——这一轮记忆到底帮了多少忙
+# ---------------------------------------------------------------------------
+
+
+@case
+def session_counts_and_summary():
+    from eve_core import uimemory
+
+    uimemory.reset_session()
+    memory = fresh()
+    memory.remember("netease.exe|X", "搜索框", "搜索框", (500, 100), WINDOW)
+    memory.recall("netease.exe|X", "搜索框")          # 命中
+    memory.recall("netease.exe|X", "播放按钮")        # 未命中
+    uimemory.note("verified")
+    uimemory.note("injected")
+    snap = uimemory.session()
+    assert snap["recall_hit"] == 1, snap
+    assert snap["recall_miss"] == 1, snap
+    assert snap["verified"] == 1 and snap["injected"] == 1
+    line = uimemory.summary_line()
+    assert "验证命中 1" in line and "注入 1" in line, line
+
+    uimemory.reset_session()
+    assert uimemory.summary_line() == "" and not any(uimemory.session().values())
+
+
+@case
+def new_entry_counts_as_learned_but_merge_does_not():
+    from eve_core import uimemory
+
+    uimemory.reset_session()
+    memory = fresh()
+    memory.remember("a.exe|A", "搜索框", "搜索框", (500, 100), WINDOW)
+    assert uimemory.session()["learned"] == 1
+    # 同一位置换个名字：算合并，不算新学
+    memory.remember("a.exe|A", "顶部搜索框", "搜索框", (501, 101), WINDOW)
+    assert uimemory.session()["learned"] == 1, "合并到已有位置不应再算新学"
+
+@case
+def ui_find_memory_hit_returns_without_touching_ocr():
+    """集成路径：ui_find 命中记忆要能真的返回坐标，且计数 +1。
+
+    之前这条分支里调了个不存在的 _note_memory，真跑才炸 NameError——
+    单测只覆盖了 UiMemory 本身，没走过 ui_find。
+    """
+    import tempfile
+    from types import SimpleNamespace
+
+    from eve_agent.tools import desktop, vision_tools
+    from eve_core import ocr, uimemory, vision
+
+    folder = tempfile.mkdtemp()
+    cfg = SimpleNamespace(ui_memory=True, data_dir=folder)
+    uimemory.reset_session()
+    memory = uimemory.configure(cfg)
+    memory.remember("calc.exe|Calc", "搜索框", "搜索框", (600, 175), (100, 50, 1100, 550))
+
+    class FakeShot:
+        path = Path("fake.png")
+        origin = (100, 50)
+        size = (1000, 500)
+        window = "计算器"
+
+    real = (vision.capture, vision.window_info, desktop.window_identity,
+            vision_tools._target_hwnd, ocr.read_boxes_region, vision_tools._cloud_provider)
+    try:
+        vision.capture = lambda **kw: FakeShot()
+        vision.window_info = lambda hwnd: ("计算器", (100, 50, 1100, 550))
+        desktop.window_identity = lambda hwnd: "calc.exe|Calc"
+        vision_tools._target_hwnd = lambda: 4242
+        ocr.read_boxes_region = lambda path, rect: [{"text": "搜索框", "box": (580, 165, 620, 185), "cx": 600, "cy": 175}]
+        vision_tools._cloud_provider = lambda getter=None: object()
+        out = vision_tools._ui_find({"target": "搜索框"}, None, cfg)
+    finally:
+        (vision.capture, vision.window_info, desktop.window_identity,
+         vision_tools._target_hwnd, ocr.read_boxes_region, vision_tools._cloud_provider) = real
+    assert out.startswith("[ok]"), out
+    assert "记得" in out, out
+    assert uimemory.session()["verified"] == 1, uimemory.session()
+
 def main() -> int:
     failed = 0
     for fn in CHECKS:

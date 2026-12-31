@@ -99,7 +99,7 @@ tests/        纯逻辑测试（不需要模型、不联网）
 
 ## 当前版本
 
-**v0.44.0** — 坐标空间统一：`mouse_click` 支持比例坐标，`screen_read` 说明缩放倍率。
+**v0.45.0** — 界面记忆可观测：任务结束汇报「验证命中 / 注入 / 新学 / 过期」。
 
 完整版本历程（从 v0.1 起）见 [docs/history/versions.md](docs/history/versions.md)，
 全部标签见 [Tags](https://github.com/ws050525/EvE/tags)。
@@ -107,7 +107,7 @@ tests/        纯逻辑测试（不需要模型、不联网）
 ## 开发
 
 ```powershell
-# 23 个文件 / 322 项，纯逻辑，不需要模型也不联网
+# 23 个文件 / 325 项，纯逻辑，不需要模型也不联网
 Get-ChildItem tests -Filter *.py | ForEach-Object { python $_.FullName }
 ```
 

@@ -183,6 +183,7 @@ def _ui_find(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
                 seen = []
             if _memory_match(seen, spot.text, target):
                 memory.hit(app_key, target)
+                _note_memory("verified")
                 x, y = memory.to_absolute(spot, win_rect)
                 return (
                     f"[ok] 记得「{target}」在这儿（第 {spot.hits} 次用）："
@@ -191,6 +192,7 @@ def _ui_find(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
                     "点完用 screen_read 确认；不对就当我记错了。"
                 )
             memory.miss(app_key, target)
+            _note_memory("expired")
 
     # 第一层：OCR 读文字（对"只有文字不一样"的控件最有效，精度 10–15px）
     boxes = []
@@ -276,6 +278,17 @@ def _ui_find(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
     )
 
 
+def _note_memory(kind: str) -> None:
+    """写一条会话计数（验证命中 / 过期 / 注入）。失败不影响主流程。"""
+    try:
+        from eve_core import uimemory
+
+        uimemory.note(kind)
+    except Exception:
+        pass
+
+
+
 def _known_positions(cfg) -> str:
     """把"这个窗口里我记住过的位置"拼成一小段，附在 screen_read 的返回后面。
 
@@ -305,6 +318,7 @@ def _known_positions(cfg) -> str:
         for spot in spots:
             x, y = memory.to_absolute(spot, info[1])
             lines.append(f"- {spot.target} → ({x}, {y})")
+        _note_memory("injected")
         return (
             "\n\n【已知位置】这个窗口里我记得：\n"
             + "\n".join(lines)

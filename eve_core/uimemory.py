@@ -76,6 +76,47 @@ class UiSpot:
         return (self.app, _norm(self.target))
 
 
+# 本次任务（一个进程/一次 configure 之间）的收益计数。
+# 目的：不用跑对照实验也能看出记忆这轮到底帮了多少忙。
+_SESSION = {
+    "recall_hit": 0,    # recall() 找到了候选
+    "recall_miss": 0,   # recall() 没找到
+    "verified": 0,      # 裁小块验证通过、直接用了坐标（省掉一次整屏定位）
+    "expired": 0,       # 验证失败，记一次 miss（连续两次就删）
+    "injected": 0,      # 【已知位置】附进 screen_read 返回的次数
+    "learned": 0,       # 新学到的条目（不是合并/刷新）
+}
+
+
+def reset_session() -> None:
+    for key in _SESSION:
+        _SESSION[key] = 0
+
+
+def note(kind: str, n: int = 1) -> None:
+    if kind in _SESSION:
+        _SESSION[kind] += int(n)
+
+
+def session() -> dict:
+    return dict(_SESSION)
+
+
+def summary_line() -> str:
+    """一行人类可读的汇总。没有任何活动时返回空串。"""
+    s = dict(_SESSION)
+    if not any(s.values()):
+        return ""
+    parts = [f"验证命中 {s['verified']}（省掉整屏定位）"]
+    if s["injected"]:
+        parts.append(f"注入 {s['injected']} 次")
+    if s["learned"]:
+        parts.append(f"新学 {s['learned']} 条")
+    if s["expired"]:
+        parts.append(f"过期 {s['expired']} 条")
+    return "界面记忆：" + "，".join(parts)
+
+
 _GLOBAL: "UiMemory | None" = None
 _GLOBAL_READY = False
 
@@ -88,6 +129,7 @@ def configure(cfg) -> "UiMemory | None":
     """
     global _GLOBAL, _GLOBAL_READY
     _GLOBAL_READY = True
+    reset_session()
     if cfg is None or not getattr(cfg, "ui_memory", True):
         _GLOBAL = None
         return None
@@ -182,7 +224,10 @@ class UiMemory:
             old = self._spots.get(spot.key())
             if old is not None:
                 spot.hits = old.hits + 1
+            fresh = spot.key() not in self._spots
             self._spots[spot.key()] = spot
+            if fresh:
+                note("learned")
             self._trim(app)
             self._save()
 
@@ -196,6 +241,7 @@ class UiMemory:
             self._load()
             exact = self._spots.get((app, _norm(target)))
             if exact is not None:
+                note("recall_hit")
                 return exact
             want = _norm(target)
             if not want:
@@ -207,7 +253,11 @@ class UiMemory:
                 score = _similarity(want, _norm(spot.target))
                 if score > best_score:
                     best, best_score = spot, score
-            return best if best_score >= 0.6 else None
+            if best is not None and best_score >= 0.6:
+                note("recall_hit")
+                return best
+            note("recall_miss")
+            return None
 
     def to_absolute(self, spot: UiSpot, window_rect: tuple[int, int, int, int]) -> tuple[int, int]:
         left, top, right, bottom = window_rect

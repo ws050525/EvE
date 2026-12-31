@@ -1719,6 +1719,16 @@ class ChatWindow(QWidget):
                     task.chat.show_typing()
                 else:
                     task.chat.hide_typing()
+                    # 任务结束时把"这轮界面记忆帮了多少忙"记一句在对话里
+                    try:
+                        from eve_core import uimemory
+
+                        line = uimemory.summary_line()
+                        if line and tid == self._active_id:
+                            task.chat.add_note(line)
+                        uimemory.reset_session()
+                    except Exception:
+                        pass
             except Exception:
                 pass
         if tid != self._active_id:

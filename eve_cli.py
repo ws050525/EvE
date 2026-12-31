@@ -109,6 +109,17 @@ def _usage_line(agent: Agent) -> str:
     return "  · " + " · ".join(parts)
 
 
+def _print_ui_memory() -> None:
+    try:
+        from eve_core import uimemory
+
+        line = uimemory.summary_line()
+        if line:
+            print("  " + line)
+    except Exception:
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -252,6 +263,7 @@ def main(argv: list[str] | None = None) -> int:
         extra = _usage_line(agent)
         if extra:
             print(extra)
+        _print_ui_memory()
         return 0
 
     status = runtime.status()
@@ -306,6 +318,18 @@ def main(argv: list[str] | None = None) -> int:
         if line == "/persona":
             snap = agent.persona.snapshot()
             print("  " + "  ".join(f"{k}={v}" for k, v in snap.items()))
+            continue
+        if line == "/uimem":
+            from eve_core import uimemory
+
+            mem = uimemory.current()
+            print("  本轮 " + (uimemory.summary_line() or "还没有用到界面记忆"))
+            if mem is not None:
+                st = mem.stats()
+                apps = "，".join(f"{k}×{v}" for k, v in st.get("apps", {}).items())
+                print(f"  记忆库 {st['total']} 条" + (f"（{apps}）" if apps else ""))
+            else:
+                print("  界面记忆已关闭（ui_memory = false）")
             continue
         if line == "/status":
             st = runtime.status()
@@ -451,6 +475,7 @@ def main(argv: list[str] | None = None) -> int:
             extra = _usage_line(agent)
             if extra:
                 print(extra)
+            _print_ui_memory()
         except (ProviderError, ConfigError) as exc:
             status_line.clear()
             print(f"  调用失败：{exc}")
