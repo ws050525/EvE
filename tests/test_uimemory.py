@@ -301,6 +301,76 @@ def ui_find_memory_hit_returns_without_touching_ocr():
     assert "记得" in out, out
     assert uimemory.session()["verified"] == 1, uimemory.session()
 
+# ---------------------------------------------------------------------------
+# P2：让记忆"会老"——程序更新作废、太久不用过期
+# ---------------------------------------------------------------------------
+
+
+@case
+def exe_update_purges_that_app_only():
+    memory = fresh()
+    memory.remember("a.exe|A", "搜索", "搜索", (300, 150), WINDOW, exe_stamp=100.0)
+    memory.remember("b.exe|B", "搜索", "搜索", (300, 150), WINDOW, exe_stamp=200.0)
+    removed = memory.validate_app("a.exe|A", 200.0)   # exe 变了
+    assert removed == 1, removed
+    assert memory.recall("a.exe|A", "搜索") is None
+    assert memory.recall("b.exe|B", "搜索") is not None, "别的程序不该被连带清掉"
+
+
+@case
+def unchanged_exe_keeps_the_memory():
+    memory = fresh()
+    memory.remember("a.exe|A", "搜索", "搜索", (300, 150), WINDOW, exe_stamp=100.0)
+    assert memory.validate_app("a.exe|A", 100.0) == 0
+    spot = memory.recall("a.exe|A", "搜索")
+    assert spot is not None and spot.exe_stamp == 100.0
+
+
+@case
+def legacy_entries_adopt_first_seen_stamp():
+    """老数据没有版本戳：第一次见到时认领，而不是全部清掉。"""
+    from types import SimpleNamespace
+    import tempfile
+
+    from eve_core import uimemory
+
+    folder = tempfile.mkdtemp()
+    memory = uimemory.UiMemory(data_dir=folder, path=Path(folder) / "ui_memory.json")
+    memory.remember("a.exe|A", "搜索", "搜索", (300, 150), WINDOW)   # 不带版本戳
+    assert memory.validate_app("a.exe|A", 123.0) == 0
+    spot = memory.recall("a.exe|A", "搜索")
+    assert spot is not None and spot.exe_stamp == 123.0
+    # 认领之后再变，就该清掉
+    assert memory.validate_app("a.exe|A", 124.0) == 1
+
+
+@case
+def stale_entries_expire_on_load():
+    from datetime import datetime, timedelta
+    import json
+    import tempfile
+
+    from eve_core import uimemory
+
+    folder = tempfile.mkdtemp()
+    path = Path(folder) / "ui_memory.json"
+    old = (datetime.now() - timedelta(days=uimemory.TTL_DAYS + 5)).isoformat(timespec="seconds")
+    fresh_ts = datetime.now().isoformat(timespec="seconds")
+    path.write_text(json.dumps({"version": 1, "spots": [
+        {"app": "a.exe|A", "target": "历史记录", "text": "历史记录", "fx": 0.3, "fy": 0.2, "updated": old},
+        {"app": "a.exe|A", "target": "发送按钮", "text": "发送按钮", "fx": 0.5, "fy": 0.5, "updated": fresh_ts},
+    ]}, ensure_ascii=False), encoding="utf-8")
+    memory = uimemory.UiMemory(data_dir=folder, path=path)
+    assert memory.recall("a.exe|A", "历史记录") is None, "超过 TTL 的条目应该被丢掉"
+    assert memory.recall("a.exe|A", "发送按钮") is not None
+
+
+@case
+def remember_stores_exe_stamp():
+    memory = fresh()
+    memory.remember("a.exe|A", "搜索", "搜索", (300, 150), WINDOW, exe_stamp=1234.5)
+    assert memory.recall("a.exe|A", "搜索").exe_stamp == 1234.5
+
 def main() -> int:
     failed = 0
     for fn in CHECKS:

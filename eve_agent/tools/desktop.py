@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wt
+import os
 import re
 import threading
 from pathlib import Path
@@ -150,6 +151,21 @@ def window_identity(hwnd: int) -> str:
         return f"{exe}|{klass}"
     except Exception:
         return ""
+
+
+def window_exe_stamp(hwnd: int) -> float:
+    """该窗口所属程序的 exe 修改时间。变了 = 软件更新过，旧坐标作废。"""
+    try:
+        pid = wt.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not pid.value:
+            return 0.0
+        path = _pid_exe(int(pid.value))
+        if not path or not Path(path).exists():
+            return 0.0
+        return float(os.path.getmtime(path))
+    except Exception:
+        return 0.0
 
 
 def _window_state(hwnd: int) -> str:
@@ -407,6 +423,7 @@ def _remember_click(target: str, x: int, y: int) -> None:
             text=label,
             center=(x, y),
             window_rect=info[1],
+            exe_stamp=window_exe_stamp(int(current)),
         )
     except Exception:
         pass

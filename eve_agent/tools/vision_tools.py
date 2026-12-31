@@ -169,6 +169,9 @@ def _ui_find(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
     # 0) 先查界面记忆：记住过就裁一小块验证，对得上直接给坐标
     memory = _ui_memory(cfg)
     app_key, win_rect = _identity_and_rect(_target_hwnd())
+    stamp = _exe_stamp(_target_hwnd()) if memory is not None else 0.0
+    if memory is not None and app_key and stamp:
+        memory.validate_app(app_key, stamp)
     if memory is not None and app_key and win_rect:
         spot = memory.recall(app_key, target)
         if spot is not None:
@@ -226,6 +229,7 @@ def _ui_find(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
                     center=(picked["cx"], picked["cy"]),
                     window_rect=win_rect,
                     box=picked["box"],
+                    exe_stamp=stamp,
                 )
             return (
                 f"[ok] 「{target}」在 {picked['text']!r} 这里："
@@ -278,6 +282,15 @@ def _ui_find(args: dict[str, Any], runtime, cfg, provider_getter=None) -> str:
     )
 
 
+def _exe_stamp(hwnd: int) -> float:
+    try:
+        from eve_agent.tools import desktop as desktop_tools
+
+        return float(desktop_tools.window_exe_stamp(int(hwnd)))
+    except Exception:
+        return 0.0
+
+
 def _note_memory(kind: str) -> None:
     """写一条会话计数（验证命中 / 过期 / 注入）。失败不影响主流程。"""
     try:
@@ -311,6 +324,9 @@ def _known_positions(cfg) -> str:
         if info is None:
             return ""
         app = desktop_tools.window_identity(int(hwnd))
+        stamp = _exe_stamp(int(hwnd))
+        if stamp:
+            memory.validate_app(app, stamp)
         spots = memory.list_for_app(app, limit=8)
         if not spots:
             return ""

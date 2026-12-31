@@ -31,6 +31,7 @@ MAX_ENTRIES = 400          # 全局上限，防止无限长
 MAX_PER_APP = 80           # 单个程序上限
 MAX_MISSES = 2             # 连续验证失败这么多次就丢掉
 MIN_HITS_TO_TRUST = 0      # 0 = 第一次找到就信（但每次都要验证）
+TTL_DAYS = 90              # 多久没用就自动过期：界面/软件几轮更新后旧坐标多半不对了
 
 _lock = threading.Lock()
 
@@ -57,6 +58,15 @@ def _norm(text: str) -> str:
     return (text or "").replace(" ", "").strip().lower()
 
 
+def _age_days(updated: str) -> float:
+    """条目距上次使用过了多少天。格式不对就当 0（不过期，宁可留着验证）。"""
+    try:
+        then = datetime.fromisoformat(updated)
+    except (TypeError, ValueError):
+        return 0.0
+    return max(0.0, (datetime.now() - then).total_seconds() / 86400.0)
+
+
 @dataclass
 class UiSpot:
     """一个记住的控件位置。坐标全部是相对窗口矩形的比例。"""
@@ -71,6 +81,7 @@ class UiSpot:
     hits: int = 0
     misses: int = 0
     updated: str = field(default_factory=_now)
+    exe_stamp: float = 0.0      # 记录时该程序 exe 的修改时间；变了说明软件更新过，旧坐标作废
 
     def key(self) -> tuple[str, str]:
         return (self.app, _norm(self.target))
@@ -167,6 +178,9 @@ class UiMemory:
                 spot = UiSpot(**item)
             except TypeError:
                 continue
+            if _age_days(spot.updated) > TTL_DAYS:
+                note("expired")
+                continue
             self._spots[spot.key()] = spot
 
     def _save(self) -> None:
@@ -189,6 +203,7 @@ class UiMemory:
         center: tuple[int, int],
         window_rect: tuple[int, int, int, int],
         box: tuple[int, int, int, int] | None = None,
+        exe_stamp: float = 0.0,
     ) -> None:
         """记一条：窗口矩形 → 相对坐标。窗口尺寸变了也还能用。"""
         left, top, right, bottom = window_rect
@@ -202,6 +217,7 @@ class UiMemory:
             text=text or "",
             fx=round((cx - left) / width, 4),
             fy=round((cy - top) / height, 4),
+            exe_stamp=float(exe_stamp or 0.0),
         )
         if box:
             spot.fw = round((box[2] - box[0]) / width, 4)
@@ -217,6 +233,8 @@ class UiMemory:
                 if abs(existing.fx - spot.fx) < 0.02 and abs(existing.fy - spot.fy) < 0.02:
                     existing.hits += 1
                     existing.updated = _now()
+                    if exe_stamp:
+                        existing.exe_stamp = float(exe_stamp)
                     existing.text = existing.text or spot.text
                     self._trim(app)
                     self._save()
@@ -303,6 +321,33 @@ class UiMemory:
             if spot.misses >= MAX_MISSES:
                 self._spots.pop(key, None)
             self._save()
+
+    def validate_app(self, app: str, exe_stamp: float) -> int:
+        """程序更新了就把它名下的记忆全部作废（返回清掉几条）。
+
+        exe 的修改时间变了 = 这个软件换了版本，界面很可能改过；
+        留着旧坐标只会反复验证失败，不如一次清干净、重新学。
+        老数据没有版本戳时先"认领"当前的，不做二次清理。
+        """
+        if not exe_stamp:
+            return 0
+        with _lock:
+            self._load()
+            mine = [s for s in self._spots.values() if s.app == app]
+            if not mine:
+                return 0
+            stamped = [s for s in mine if s.exe_stamp]
+            if not stamped:
+                for s in mine:
+                    s.exe_stamp = float(exe_stamp)
+                self._save()
+                return 0
+            if any(abs(s.exe_stamp - float(exe_stamp)) > 1e-6 for s in mine):
+                for s in mine:
+                    self._spots.pop(s.key(), None)
+                self._save()
+                return len(mine)
+            return 0
 
     def list_for_app(self, app: str, limit: int = 8) -> list[UiSpot]:
         """这个程序里记住过的位置，最近用过的排在前面。"""
